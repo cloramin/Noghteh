@@ -3,6 +3,10 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'نشانگر هم‌بازی':'Partner cursor','پیشرفت ضبط':'Recording progress','توقف ضبط':'Stop recording','حذف پیش‌نویس ویس':'Discard voice draft','ارسال ویس':'Send voice message','حذف برای هر دو':'Delete for both','فقط فرستنده می‌تواند پیوست را حذف کند.':'Only the sender can delete this attachment.',
+
+  'اطلاعات و گزینه‌های پیام':'Message details and actions','پاسخ':'Reply','ویرایش':'Edit','ویرایش شد':'Edited','پیام در دسترس نیست.':'Message unavailable.','تنها فرستنده می‌تواند پیام را ویرایش کند.':'Only the sender can edit this message.','متن پیام را وارد کن.':'Enter a message.','واکنش نامعتبر است.':'Invalid reaction.','واکنش':'React','ویس':'Voice message',
+
   'پیوست':'Attachment','عکس':'Photo','ضبط ویس':'Record voice','توقف و ارسال':'Stop and send','در حال ضبط ویس…':'Recording voice…','در حال ارسال فایل…':'Sending attachment…','حداکثر حجم فایل ۵ مگابایت است.':'Attachments must be 5 MB or less.','فرمت فایل پشتیبانی نمی‌شود.':'Unsupported attachment type.','فایل خالی است.':'The file is empty.','برای ضبط ویس دسترسی میکروفون و HTTPS لازم است.':'Recording needs microphone access and HTTPS.','ضبط ویس انجام نشد.':'Could not record voice.',
 
   'ایموجی':'Emoji','ارسال نشد':'Not sent','در حال ارسال':'Sending',
@@ -59,6 +63,9 @@ function translate(root){
 const fa=value=>prefs.lang==='en'?String(value):String(value).replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[x]);
 const time=seconds=>fa([Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':'));
 const paths={
+  stop:'<rect x="7" y="7" width="10" height="10" rx="1"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v6m4-6v6"/>',
+
   clip:'<path d="m8 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9a5 5 0 0 1 7 7l-8 8"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
   moon:'<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>',
@@ -135,7 +142,7 @@ const close=()=>$('dialog').close();
 $('close').onclick=close;
 const cells=Array.from({length:81},(_,i)=>{
   const cell=document.createElement('button');cell.type='button';cell.className='cell';
-  cell.onclick=()=>select(i);cell.onfocus=()=>{if(selected!==i) select(i);};
+  cell.onclick=()=>{select(i);cell.focus({preventScroll:true});};cell.onfocus=()=>{if(selected!==i) select(i);};
   $('board').append(cell);return cell;
 });
 for(let n=1;n<=9;n++){
@@ -158,7 +165,9 @@ function render(){
   for(const cage of game.cages??[]) for(const i of cage.cells) cageAt[i]=cage;
   cells.forEach((cell,i)=>{
     const value=values[i], given=game.givens[i];
-    cell.className=['cell',given&&'given',selected===i&&'selected',peers[selected]?.has(i)&&'peer',value&&values[selected]===value&&'same',other?.online&&other.cell===i&&'remote',room?.last?.player===other?.id&&room?.last?.i===i&&Date.now()-room.last.at<1000&&'recent'].filter(Boolean).join(' ');
+    const partnerSelected=prefs.partnerCursor!==false&&other?.online&&other.cell===i;
+    const partnerMoved=prefs.partnerCursor!==false&&room?.last?.player===other?.id&&room?.last?.i===i&&Date.now()-room.last.at<1000;
+    cell.className=['cell',given&&'given',selected===i&&'selected',peers[selected]?.has(i)&&'peer',value&&values[selected]===value&&'same',partnerSelected&&'remote',partnerMoved&&'recent'].filter(Boolean).join(' ');
     const cage=cageAt[i];
     if(cage){
       cell.classList.toggle('cage-top',cageAt[i-9]!==cage);
@@ -198,6 +207,7 @@ function render(){
   for(const key of $('keys').children) key.disabled=!running;
   for(const id of ['erase','notes','hint','undo']) $(id).disabled=!running;
   if(!room) $('undo').disabled||=!solo.history.length;
+  $('partnerCursor').setAttribute('aria-checked',String(prefs.partnerCursor!==false));
   $('soloActions').hidden=Boolean(room);$('roomActions').hidden=!room;
   $('subtitle').textContent=room?tr(!connected?'در حال اتصال دوباره…':room.players.length<2?'در انتظار هم‌بازی':other?.online?'اتاق دونفره · متصل':'هم‌بازی آفلاین است'):solo.day?tr('سودوکوی روز')+' · '+fa(solo.day):solo.unranked?tr('چالش خصوصی')+(solo.challenge===null?'':' · '+tr('زمان هدف')+' '+time(solo.challenge)):tr('حالت تک‌نفره');
   $('presence').replaceChildren(...(room?.players||[]).map(player=>{
@@ -228,9 +238,18 @@ function edit(n,force=false,asNote=false){
   }
   persist();render();
 }
+function victoryDecoration(){
+  const colors=['#ffd580','#beb1ff','#72d7c6','#ff98b7','#80beff'];
+  const pieces=[-65,-46,-26,-8,14,31,53];
+  return '<div class="victory-hero" aria-hidden="true">'+
+    ['left','right'].map(side=>'<div class="victory-burst '+side+'">'+pieces.map((angle,i)=>
+      '<i style="--lift:'+angle+'px;--spread:'+(48+i*12)+'px;--spin:'+(110+i*67)+'deg;--delay:'+(i*18)+'ms;--paper:'+colors[i%colors.length]+'"></i>'
+    ).join('')+'</div>').join('')+
+    '<span class="victory-trophy">'+icon('trophy')+'</span></div>';
+}
 function finish(){
   sound('win');
-  show('جدول حل شد','<div class="finish-summary"><span class="sheet-symbol">'+icon('check')+'</span><dl class="result-stats"><div><dt>زمان حل</dt><dd dir="ltr">'+time(seconds())+'</dd></div><div><dt>راهنما</dt><dd>'+fa(active().hints)+'</dd></div><div><dt>ریست‌ها</dt><dd>'+fa(active().resets??0)+'</dd></div><div><dt>سطح</dt><dd>'+levels[active().level]+'</dd></div></dl>'+(!room&&solo.challenge!==null&&solo.unranked?'<p class="challenge-result">'+tr(seconds()<solo.challenge?'رکورد را زدی':'جدول چالش حل شد')+'</p>':'')+'<button id="shareResult" class="button secondary">اشتراک چالش</button><button id="finishNext"  class="button primary">'+(room?'بازگشت به جدول':'بازی دوباره')+'</button></div>','finish-sheet');
+  show('جدول حل شد','<div class="finish-summary">'+victoryDecoration()+'<dl class="result-stats"><div><dt>زمان حل</dt><dd dir="ltr">'+time(seconds())+'</dd></div><div><dt>راهنما</dt><dd>'+fa(active().hints)+'</dd></div><div><dt>ریست‌ها</dt><dd>'+fa(active().resets??0)+'</dd></div><div><dt>سطح</dt><dd>'+levels[active().level]+'</dd></div></dl>'+(!room&&solo.challenge!==null&&solo.unranked?'<p class="challenge-result">'+tr(seconds()<solo.challenge?'رکورد را زدی':'جدول چالش حل شد')+'</p>':'')+'<button id="shareResult" class="button secondary">اشتراک چالش</button><button id="finishNext"  class="button primary">'+(room?'بازگشت به جدول':'بازی دوباره')+'</button></div>','finish-sheet');
   $('shareResult').onclick=()=>shareChallenge(active(),seconds());
   $('finishNext').onclick=()=>room?close():newDialog();
 }
@@ -318,9 +337,11 @@ function enter(id,data,existing=false){
 }
 function leave(){
   outgoingChat.clear();
+  setChatContext(null);
+  openMessageMenu=null;
   setAttachMenu(false);
   $('mediaStatus').hidden=true;
-  if(voiceRecorder?.state==='recording')voiceRecorder.stop();
+  discardVoice();
   setEmojiPicker(false);
   stream?.close();stream=null;room=null;tick=Date.now();membership=null;connected=false;notes=false;
   const url=new URL(location.href);url.searchParams.delete('room');history.replaceState(null,'',url);
@@ -351,6 +372,85 @@ function invite(){
 }
 const outgoingChat=new Map();
 let chatSignature;
+let chatContext=null, openMessageMenu=null;
+const chatReactions=['👍🏻','❤️','🤣','😭','👏🏻','🤔'];
+function previewMessage(message){
+  if(!message)return tr('پیام در دسترس نیست.');
+  return message.media?tr(message.media==='image'?'عکس':'ویس'):message.text;
+}
+function setChatContext(mode,message){
+  chatContext=mode?{mode,id:message.id}:null;
+  $('chatContext').hidden=!mode;
+  $('chatContextText').textContent=mode?tr(mode==='edit'?'ویرایش':'پاسخ')+' · '+previewMessage(message):'';
+}
+$('cancelChatContext').onclick=()=>{setChatContext(null);$('chatInput').focus();};
+async function chatAction(data){
+  if(!connected||!room)return false;
+  try{
+    await api('/api/rooms/'+room.id+'/move',data,membership.token);
+    return true;
+  }catch(error){toast(error.message);return false;}
+}
+function messageActions(entry,mine,line){
+  const button=document.createElement('button'), menu=document.createElement('div');
+  button.type='button';button.className='message-info';
+  button.textContent='⊙';button.setAttribute('aria-label',tr('اطلاعات و گزینه‌های پیام'));
+  const opened=openMessageMenu===entry.id;
+  button.setAttribute('aria-expanded',String(opened));
+  menu.className='message-menu';menu.hidden=!opened;
+  button.onclick=()=>{
+    openMessageMenu=menu.hidden?entry.id:null;
+    for(const item of $('messages').querySelectorAll('.message-menu'))item.hidden=item!==menu||!openMessageMenu;
+    for(const item of $('messages').querySelectorAll('.message-info'))item.setAttribute('aria-expanded',String(item===button&&Boolean(openMessageMenu)));
+  };
+  if(entry.sentAt){
+    const stamp=document.createElement('small');
+    stamp.textContent=new Intl.DateTimeFormat(prefs.lang==='en'?'en':'fa',{hour:'2-digit',minute:'2-digit'}).format(entry.sentAt)+(entry.editedAt?' · '+tr('ویرایش شد'):'');
+    menu.append(stamp);
+  }
+  for(const mode of mine&&!entry.media?['reply','edit']:['reply']){
+    const action=document.createElement('button');
+    action.type='button';action.textContent=tr(mode==='edit'?'ویرایش':'پاسخ');
+    action.onclick=()=>{
+      setChatContext(mode,entry);
+      if(mode==='edit')$('chatInput').value=entry.text;
+      button.click();$('chatInput').focus();
+    };
+    menu.append(action);
+  }
+  if(mine&&entry.media){
+    const remove=document.createElement('button');
+    remove.type='button';remove.className='delete-media';remove.textContent=tr('حذف برای هر دو');
+    remove.onclick=()=>chatAction({type:'chat-delete-media',messageId:entry.id});
+    menu.append(remove);
+  }
+  const react=emoji=>chatAction({type:'chat-react',messageId:entry.id,reaction:emoji});
+  const choices=document.createElement('div');choices.className='message-reaction-choices';
+  for(const emoji of chatReactions){
+    const pick=document.createElement('button');pick.type='button';pick.textContent=emoji;
+    pick.setAttribute('aria-label',tr('واکنش')+' '+emoji);
+    pick.onclick=()=>{button.click();react(emoji);};choices.append(pick);
+  }
+  menu.append(choices);line.append(button,menu);
+  line.ondblclick=event=>{if(!event.target.closest('button,audio,.message-menu'))react('👍🏻');};
+  const counts=new Map();
+  for(const emoji of Object.values(entry.reactions??{}))counts.set(emoji,(counts.get(emoji)??0)+1);
+  if(counts.size){
+    const reactions=document.createElement('div');reactions.className='message-reactions';
+    for(const [emoji,count] of counts){
+      const chip=document.createElement('button');chip.type='button';chip.textContent=emoji+' '+fa(count);
+      chip.setAttribute('aria-pressed',String(entry.reactions[membership.player]===emoji));
+      chip.onclick=()=>react(emoji);reactions.append(chip);
+    }
+    line.append(reactions);
+  }
+}
+document.addEventListener('click',event=>{
+  if(!openMessageMenu||event.target.closest('.message-info,.message-menu'))return;
+  openMessageMenu=null;
+  for(const menu of $('messages').querySelectorAll('.message-menu'))menu.hidden=true;
+  for(const button of $('messages').querySelectorAll('.message-info'))button.setAttribute('aria-expanded','false');
+});
 function updateChat(){
   if(!$('chat').hidden) unread=0;
   else if(seen!==null){
@@ -363,7 +463,7 @@ function updateChat(){
     if(entry.player===membership.player) outgoingChat.delete(entry.clientId);
   }
   const visible=[...room.messages,...[...outgoingChat.values()].filter(entry=>entry.roomId===room.id)];
-  const signature=JSON.stringify([room.id,visible.map(entry=>[entry.id,entry.status])]);
+  const signature=JSON.stringify([room.id,visible.map(entry=>[entry.id,entry.status,entry.text,entry.editedAt,entry.reactions])]);
   if(signature===chatSignature)return;
   chatSignature=signature;
   if(!visible.length){
@@ -381,10 +481,17 @@ function updateChat(){
       else{attachment.controls=true;attachment.preload='none';}
       content.append(attachment);
     }else content.textContent=m.text;
-    line.append(label,content);
-    if(m.status){
+    line.append(label);
+    if(m.replyTo){
+      const quote=document.createElement('blockquote');quote.className='message-quote';
+      quote.textContent=previewMessage(room.messages.find(entry=>entry.id===m.replyTo));
+      line.append(quote);
+    }
+    line.append(content);
+    if(m.sentAt)messageActions(m,m.player===membership.player,line);
+    if(m.status==='failed'){
       const status=document.createElement('small');
-      status.textContent=tr(m.status==='failed'?'ارسال نشد':'در حال ارسال');
+      status.textContent=tr('ارسال نشد');
       line.append(status);
     }
     return line;
@@ -549,7 +656,33 @@ $('hint').onclick=async()=>{
 $('reveal').onclick=()=>{
   if(currentHint?.n&&selected===currentHint.i&&active().board.values.join('')===currentHint.board) edit(currentHint.n,true);
 };
-let voiceRecorder=null, askingMic=false;
+let voiceRecorder=null, askingMic=false, voiceDraft=null, voiceUrl=null, voiceTick=null;
+function discardVoice(){
+  if(voiceRecorder?.state==='recording'){
+    voiceRecorder.discarded=true;
+    voiceRecorder.stop();
+  }
+  clearInterval(voiceTick);
+  voiceDraft=null;
+  $('voiceAudio').removeAttribute('src');$('voiceAudio').load();
+  if(voiceUrl){URL.revokeObjectURL(voiceUrl);voiceUrl=null;}
+  $('voiceTray').hidden=$('voiceRecording').hidden=$('voiceReview').hidden=true;
+}
+$('partnerCursor').onclick=()=>{
+  prefs.partnerCursor=prefs.partnerCursor===false;
+  save('prefs',prefs);
+  render();
+};
+$('voiceStop').onclick=()=>{if(voiceRecorder?.state==='recording')voiceRecorder.stop();};
+$('voiceDiscard').onclick=discardVoice;
+$('voiceSend').onclick=async()=>{
+  const draft=voiceDraft, button=$('voiceSend');
+  if(!draft||button.disabled)return;
+  button.disabled=true;
+  try{if(await sendAttachment(draft)&&voiceDraft===draft)discardVoice();}
+  finally{button.disabled=false;}
+};
+
 function setAttachMenu(open){
   $('attachMenu').hidden=!open;
   $('attachToggle').setAttribute('aria-expanded',String(open));
@@ -559,17 +692,20 @@ function mediaStatus(message=''){
   $('mediaStatus').hidden=!message;
 }
 async function sendAttachment(file){
-  if(!connected||!room||!file.size)return;
-  if(file.size>5*1024*1024){toast('حداکثر حجم فایل ۵ مگابایت است.');return;}
+  if(!connected||!room||!file.size)return false;
+  if(file.size>5*1024*1024){toast('حداکثر حجم فایل ۵ مگابایت است.');return false;}
   const current=membership, id=room.id;
   mediaStatus('در حال ارسال فایل…');
   try{
-    const res=await fetch('/api/rooms/'+id+'/media',{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
+    const reply=chatContext?.mode==='reply'?chatContext.id:null;
+    const res=await fetch('/api/rooms/'+id+'/media'+(reply?'?replyTo='+encodeURIComponent(reply):''),{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
     if(!res.ok){
       const reply=await res.json();
       throw Error(reply.error);
     }
-  }catch(error){if(membership===current)toast(error.message);}
+    if(membership===current&&reply&&chatContext?.id===reply)setChatContext(null);
+    return true;
+  }catch(error){if(membership===current)toast(error.message);return false;}
   finally{if(membership===current)mediaStatus();}
 }
 $('attachToggle').onclick=()=>{
@@ -584,8 +720,8 @@ $('photoInput').onchange=event=>{
   if(file)sendAttachment(file);
 };
 $('voicePick').onclick=async()=>{
-  if(voiceRecorder?.state==='recording'){voiceRecorder.stop();setAttachMenu(false);return;}
-  if(askingMic||!connected||!room)return;
+  setAttachMenu(false);
+  if(voiceRecorder||voiceDraft||askingMic||!connected||!room)return;
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('برای ضبط ویس دسترسی میکروفون و HTTPS لازم است.');return;}
   const current=membership;
   let microphone;
@@ -597,21 +733,28 @@ $('voicePick').onclick=async()=>{
     const recorder=new MediaRecorder(microphone,mimeType?{mimeType}:undefined);
     const parts=[];
     recorder.ondataavailable=event=>{if(event.data.size)parts.push(event.data);};
-    const limit=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},60000);
     recorder.onstop=()=>{
-      clearTimeout(limit);
+      clearInterval(voiceTick);
       microphone.getTracks().forEach(track=>track.stop());
       voiceRecorder=null;
-      $('voicePick').textContent=tr('ضبط ویس');
-      if(membership===current){
-        mediaStatus();
-        sendAttachment(new Blob(parts,{type:recorder.mimeType}));
-      }
+      $('voiceRecording').hidden=true;
+      if(membership!==current||recorder.discarded||!parts.length){$('voiceTray').hidden=true;return;}
+      voiceDraft=new Blob(parts,{type:recorder.mimeType});
+      voiceUrl=URL.createObjectURL(voiceDraft);
+      $('voiceAudio').src=voiceUrl;
+      $('voiceReview').hidden=false;
     };
     recorder.start();
     voiceRecorder=recorder;
-    $('voicePick').textContent=tr('توقف و ارسال');
-    mediaStatus('در حال ضبط ویس…');
+    $('voiceTray').hidden=$('voiceRecording').hidden=false;
+    const began=performance.now();
+    const update=()=>{
+      const seconds=Math.min(60,(performance.now()-began)/1000);
+      $('voiceTime').textContent=time(Math.floor(seconds));
+      $('voiceProgress').value=seconds;
+      if(seconds>=60&&recorder.state==='recording')recorder.stop();
+    };
+    update();voiceTick=setInterval(update,100);
   }catch{
     microphone?.getTracks().forEach(track=>track.stop());
     if(membership===current)toast('ضبط ویس انجام نشد.');
@@ -645,13 +788,22 @@ $('chatForm').onsubmit=async event=>{
   event.preventDefault();
   const input=$('chatInput'), message=input.value.trim();
   if(!message||!connected||!room||outgoingChat.size>=100)return;
+  const context=chatContext;
+  if(context?.mode==='edit'){
+    if(await chatAction({type:'chat-edit',messageId:context.id,message})&&chatContext===context){
+      setChatContext(null);if(input.value.trim()===message)input.value='';
+    }
+    return;
+  }
+  const replyTo=context?.id;
+  setChatContext(null);
   const roomId=room.id, current=membership;
   const id=typeof crypto.randomUUID==='function'?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-');
-  const pending={id,roomId,player:current.player,name:room.players.find(player=>player.id===current.player)?.name,text:message,status:'pending'};
+  const pending={id,roomId,player:current.player,name:room.players.find(player=>player.id===current.player)?.name,text:message,status:'pending',replyTo};
   outgoingChat.set(id,pending);
   input.value='';setEmojiPicker(false);updateChat();
   try{
-    await api('/api/rooms/'+roomId+'/move',{type:'chat',message,clientId:id},current.token);
+    await api('/api/rooms/'+roomId+'/move',{type:'chat',message,clientId:id,replyTo},current.token);
     if(membership===current&&outgoingChat.has(id)){
       // The room event confirms delivery and replaces this local bubble.
       pending.status=null;

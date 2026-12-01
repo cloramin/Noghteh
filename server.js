@@ -14,7 +14,7 @@ function removeAttachment(id){
   if(media){attachmentBytes-=media.data.length;attachments.delete(id);}
 }
 function addMessage(room,entry){
-  room.messages.push(entry);
+  room.messages.push({...entry,sentAt:Date.now(),reactions:{}});
   if(room.messages.length>100)removeAttachment(room.messages.shift().id);
 }
 const challengeAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -90,7 +90,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET'&&mediaPath){
       const media=attachments.get(mediaPath[1]);
       if(!media)return fail(res,'فایل در دسترس نیست.',404);
-      return res.writeHead(200,{'Content-Type':media.type,'Content-Length':media.data.length,'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'}).end(media.data);
+      return res.writeHead(200,{'Content-Type':media.type,'Content-Length':media.data.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(media.data);
     }
     if(req.method==='GET' && path==='/api/scores') return json(res,scores);
     if(req.method==='GET' && Object.hasOwn(files,path)){
@@ -147,16 +147,34 @@ const server=http.createServer(async(req,res)=>{
       const id=token();
       attachments.set(id,{type,data:Buffer.concat(parts,length)});
       attachmentBytes+=length;
-      addMessage(room,{id,name:member.name,player,media:type.split('/')[0]});
+      const replyTo=new URL(req.url,'http://localhost').searchParams.get('replyTo');
+      addMessage(room,{id,name:member.name,player,media:type.split('/')[0],replyTo:room.messages.find(entry=>entry.id===replyTo)?.id});
       send(room);
       return json(res,{ok:true});
     }
     if(action!=='move'||req.method!=='POST') return fail(res,'عملیات نامعتبر است.');
-    const {type,i,n,note,message,clientId}=await body(req);
+    const {type,i,n,note,message,clientId,messageId,replyTo,reaction}=await body(req);
     const validCell=Number.isInteger(i)&&i>=0&&i<81;
     if(type==='select'&&validCell) member.cell=i;
     else if(type==='chat'&&clean(message,400)){
-      addMessage(room,{name:member.name,player,text:clean(message,400),id:token(),clientId:clean(clientId,64)});
+      addMessage(room,{name:member.name,player,text:clean(message,400),id:token(),clientId:clean(clientId,64),replyTo:room.messages.find(entry=>entry.id===replyTo)?.id});
+    } else if(type==='chat-edit'||type==='chat-react'||type==='chat-delete-media'){
+      const entry=room.messages.find(item=>item.id===messageId);
+      if(!entry)return fail(res,'پیام در دسترس نیست.',404);
+      if(type==='chat-delete-media'){
+        if(entry.player!==player||!entry.media)return fail(res,'فقط فرستنده می‌تواند پیوست را حذف کند.',403);
+        room.messages.splice(room.messages.indexOf(entry),1);
+        removeAttachment(entry.id);
+      }else if(type==='chat-edit'){
+        if(entry.player!==player)return fail(res,'تنها فرستنده می‌تواند پیام را ویرایش کند.',403);
+        if(entry.media||!clean(message,400))return fail(res,'متن پیام را وارد کن.');
+        entry.text=clean(message,400);
+        entry.editedAt=Date.now();
+      }else{
+        if(!['👍🏻','❤️','🤣','😭','👏🏻','🤔'].includes(reaction))return fail(res,'واکنش نامعتبر است.');
+        if(entry.reactions[player]===reaction)delete entry.reactions[player];
+        else entry.reactions[player]=reaction;
+      }
     } else if(room.started&&!room.finished&&type==='reset'){
       room.board=newBoard(room.givens);
       room.history=[];room.resets++;room.started=Date.now();room.last=null;
