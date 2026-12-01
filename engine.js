@@ -1,4 +1,4 @@
-const staticSudokuEngine = (() => {
+globalThis.staticSudokuEngine = (() => {
 const levels = {easy:'آسان', medium:'متوسط', hard:'سخت', expert:'حرفه‌ای', master:'استاد', extreme:'نهایی'};
 const killerLevels=Object.fromEntries(Object.entries(levels).slice(0,4));
 const row = i => Math.floor(i / 9);

@@ -4,6 +4,8 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-test-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-test-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'بازی دونفره را از لینک سرور نقطه باز کن.':'Open the Noghteh server link to play together.',
+  'مهلت پنج‌دقیقه‌ای لینک دعوت تمام شده. از میزبان لینک تازه بگیر.':'This five-minute invite expired. Ask the host for a new one.',
   'کپی نشد. لینک را دستی کپی کن.':'Copy failed. Copy the link manually.',
   'دستهٔ ایموجی':'Emoji category',
   'همهٔ ایموجی‌ها':'All emoji','جست‌وجوی ایموجی':'Search emoji','پرکاربرد':'Favorites','ذخیرهٔ عکس':'Save photo','ذخیرهٔ ویس':'Save voice message','فهرست ایموجی بارگیری نشد.':'Could not load the emoji list.',
@@ -103,7 +105,7 @@ const empty=Array(81).fill(0);
 let solo=started?saved:{started:false,level:saved?.level??'medium',givens:empty,board:newBoard(empty),history:[],hints:0,resets:0,seconds:0,paused:false,finished:false}, room=null, membership=null, stream=null, connected=false;
 let selected=40, notes=false, currentHint=null, toastTimer, flashTimer, lastRoomMove=0;
 let audio, moveQueue=Promise.resolve();
-const inviteId=null;
+const inviteId=new URL(location.href).searchParams.get('room');
 function fresh(level, challenge=null, mode='classic'){
   const {givens,solution,cages=[]}=challenge||puzzle(level,mode);
   solo={started:true,givens,solution,cages,mode,day:challenge?.day,challenge:challenge?.record??null,unranked:Boolean(challenge),level,board:newBoard(givens),history:[],hints:0,resets:0,seconds:0,paused:false,finished:false};
@@ -310,9 +312,9 @@ function dailyDialog(){
   };
 }
 async function api(url, data, key){
-  if(url.endsWith('/move')) return window.staticRoomMove(data);
+  if(location.protocol==='file:')throw Error('بازی دونفره را از لینک سرور نقطه باز کن.');
   const res=await fetch(url,data===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:key}:{})},body:JSON.stringify(data)});
-  if(!res.headers.get('Content-Type')?.includes('application/json')) throw Error('اتاق و چت به سرور بازی نیاز دارند.');
+  if(!res.headers.get('Content-Type')?.includes('application/json')) throw Error('بازی دونفره را از لینک سرور نقطه باز کن.');
   const result=await res.json();
   if(!res.ok) throw Error(result.error||'ارتباط با سرور برقرار نشد.');
   return result;
@@ -382,12 +384,17 @@ function roomDialog(id){
     try{
       const data=await api('/api/rooms'+(id?'/'+encodeURIComponent(id)+'/join':''),{name,level:new FormData(e.currentTarget).get('level')});
       save('name',name);close();enter(data.room.id,data);
-      if(!id) invite();
+      if(!id) invite(false);
     }catch(error){if($('roomError')){$('roomError').textContent=tr(error.message);$('roomError').hidden=false;}}finally{button.disabled=false;}
   };
 }
-function invite(){
-  show('لینک دعوت','<div class="invite-sheet"><p class="sub">هم‌بازی‌ات با این لینک و نام خودش وارد جدول می‌شود.</p><input readonly id="inviteUrl" dir="ltr" aria-label="لینک دعوت"><button id="copy" class="button primary">'+icon('link')+'<span>کپی لینک</span></button></div>','setup-sheet');
+async function invite(renew=true){
+  if(renew && !room.started){
+    try{await api('/api/rooms/'+room.id+'/invite',{},membership.token);}
+    catch(error){toast(error.message);return;}
+    if(!room)return;
+  }
+  show('لینک دعوت','<div class="invite-sheet"><p class="sub">هم‌بازی‌ات با این لینک و نام خودش وارد جدول می‌شود.</p><p class="sub">'+(prefs.lang==='en'?'The first guest has five minutes to join.':'نفر اول تا پنج دقیقه فرصت داره وارد اتاق بشه.')+'</p><input readonly id="inviteUrl" dir="ltr" aria-label="لینک دعوت"><button id="copy" class="button primary">'+icon('link')+'<span>کپی لینک</span></button></div>','setup-sheet');
   const input=$('inviteUrl'), button=$('copy'), link=location.href;
   input.value=link;
   input.onclick=()=>input.select();
@@ -498,7 +505,7 @@ function openMessageMenu(entry,mine,line,x,y){
   if(entry.media){
     const download=document.createElement('a');
     download.className='message-download';
-    download.href=window.staticAttachmentUrl(entry.id);
+    download.href='/api/chat-media/'+encodeURIComponent(entry.id)+'?download=1';
     download.download='noghteh-'+entry.id;
     download.textContent=tr(entry.media==='image'?'ذخیرهٔ عکس':'ذخیرهٔ ویس');
     download.onclick=closeMessageMenu;
@@ -599,7 +606,7 @@ function updateChat(){
     label.dir=content.dir='auto';label.textContent=m.name;
     if(m.media){
       const attachment=document.createElement(m.media==='image'?'img':'audio');
-      attachment.src=window.staticAttachmentUrl(m.id);
+      attachment.src='/api/chat-media/'+encodeURIComponent(m.id);
       if(m.media==='image'){attachment.alt=tr('عکس');attachment.loading='lazy';}
       else{attachment.controls=true;attachment.preload='none';}
       content.append(attachment);
@@ -748,7 +755,7 @@ $('lang').onclick=()=>{
   for(const [i,key] of Array.from($('keys').children).entries()) key.textContent=fa(i+1);
   render();
 };
-$('new').onclick=newDialog;$('leader').onclick=leader;
+$('new').onclick=newDialog;$('leader').onclick=leader;$('room').onclick=()=>roomDialog();
 $('theme').onclick=()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';setPrefs();};
 $('sound').onclick=()=>{prefs.mute=!prefs.mute;setPrefs();sound('set');};
 $('pause').onclick=$('resume').onclick=pause;
@@ -826,7 +833,9 @@ async function sendAttachment(file){
   mediaStatus('در حال ارسال فایل…');
   try{
     const reply=chatContext?.mode==='reply'?chatContext.id:null;
-    await window.staticSendAttachment(file,reply);
+    const url='/api/rooms/'+room.id+'/media'+(reply?'?replyTo='+encodeURIComponent(reply):'');
+    const response=await fetch(url,{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
+    if(!response.ok)throw Error((await response.json()).error);
     if(membership===current&&reply&&chatContext?.id===reply)setChatContext(null);
     return true;
   }catch(error){if(membership===current)toast(error.message);return false;}

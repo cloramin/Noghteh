@@ -1,1 +1,11 @@
-{"name":"noghteh-sudoku","private":true,"type":"module","scripts":{"start":"node server.js"}}
+{
+  "name": "noghteh-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

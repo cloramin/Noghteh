@@ -1,17 +1,21 @@
-# نقطه · نسخهٔ GitHub Pages
+# نقطه · Noghteh-Test
 
-بازی تکی را با باز کردن `index.html` امتحان کن. برای انتشار، محتویات این پوشه را در ریشهٔ شاخهٔ `gh-pages` بگذار و در **Settings → Pages** همان شاخه و مسیر **/(root)** را انتخاب کن.
+## بازی دونفره
 
-## دعوت دونفره بدون کد پاسخ
+در این پوشه با Node.js 20 یا بالاتر اجرا کن:
 
-برای فعال کردن این روش، سرویس کوچک [دعوت](signaling/server.mjs) را روی یک میزبان Node با HTTPS اجرا کن. مقدار `NOGHTEH_ORIGIN` باید فقط مبدأ صفحهٔ منتشرشده باشد، برای مثال `https://username.github.io`، بدون نام مخزن و اسلش پایانی. فرمان اجرا `node signaling/server.mjs` است. در [signaling-config.js](signaling-config.js)، نشانی HTTPS سرویس را در `NOGHTEH_SIGNALING_URL` بگذار و نسخهٔ Pages را دوباره منتشر کن.
+```sh
+npm start
+```
 
-میزبان اتاق می‌سازد و لینک را برای دوستش می‌فرستد. اولین نفر که ظرف پنج دقیقه لینک را باز کند و نامش را ثبت کند جا می‌گیرد. میزبان همان صفحه را باز نگه می‌دارد. جدول، چت، عکس و ویس بعد از اتصال مستقیماً بین مرورگرها ردوبدل می‌شوند. سرویس دعوت فقط اطلاعات موقت اتصال را نگه می‌دارد. اگر نشانی سرویس را خالی بگذاری، روش دستی لینک و کد پاسخ در دسترس است.
+[بازی روی همین دستگاه](http://localhost:4192/) باز می‌شود. در صفحه **اتاق دونفره** را بزن، نام و سختی را انتخاب کن و لینک را بفرست. مهمان لینک را باز می‌کند و اسمش را می‌نویسد. لینک برای پیوستن اولین مهمان پنج دقیقه معتبر است. قبل از پیوستن مهمان، باز کردن دوبارهٔ پنجرهٔ لینک دعوت مهلت را تمدید می‌کند.
 
-ارسال عکس و ویس تا ۵ مگابایت است. ضبط ویس در مرورگر به HTTPS و اجازهٔ میکروفون نیاز دارد. اگر شبکه‌ها اتصال مستقیم WebRTC را مسدود کنند، برای همان اتصال به TURN نیاز است.
+برای بازی از دو کشور، همین برنامه را روی یک میزبان Node با HTTPS اجرا کن. هر دو نفر بازی را از نشانی عمومی همان میزبان باز می‌کنند. جدول، چت، عکس و ویس از سرور عبور می‌کنند. اگر سرور پشت پراکسی است، برای جریان رویدادهای SSE بافر پاسخ را غیرفعال کن.
+
+## GitHub Pages
+
+می‌توانی `index.html` و فایل‌های استاتیک کنارش را روی Pages منتشر کنی تا بازی تک‌نفره در دسترس باشد. برای ساخت اتاق و ارسال چت، نشانی سرور Node را باز کن.
 
 ## English
 
-Publish the contents of this folder from a GitHub Pages branch root. To enable automatic five-minute invitations, run `node signaling/server.mjs` on an HTTPS Node host. Set `NOGHTEH_ORIGIN` to the Pages origin, without a repository path, and enter the relay’s HTTPS address in `signaling-config.js` before publishing. Without a relay address, manual offer and reply codes are available.
-
-Rooms use WebRTC for live moves and chat, including image and voice attachments up to 5 MB. Voice recording requires microphone permission and HTTPS. A TURN relay may be needed on networks that block direct connections.
+Run `npm start` with Node.js 20 or later and open [the local game](http://localhost:4192/). To play across networks, host the same Node app at a public HTTPS address and start the room from that address. The guest opens your invite and enters a display name within five minutes. The server carries live board updates, chat, images, and voice messages. GitHub Pages serves the solo edition.
