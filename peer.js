@@ -1,6 +1,122 @@
 (() => {
   const opening = new URL(location.href).hash.slice(1);
   let link;
+  const signaling = globalThis.NOGHTEH_SIGNALING_URL?.replace(/\/$/,'');
+  async function signal(path, options) {
+    const response=await fetch(signaling+path, {...options,signal:AbortSignal.timeout(8000)});
+    if (!response.ok) {
+      if (response.status===409) throw Error(t('این لینک استفاده شده.','This link has already been used.'));
+      if (response.status===410) throw Error(t('مهلت لینک تموم شده.','This link has expired.'));
+      throw Error(t('سرویس دعوت در دسترس نیست.','The invite service is unavailable.'));
+    }
+    return response.json();
+  }
+  const post = data => ({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  async function offerAutomatic(current, code) {
+    const {id,secret,expires}=await signal('/invites',post({offer:code}));
+    if (link!==current || !$('dialog').open) { current.close(); return; }
+    const url=new URL(location.href);
+    url.search='';
+    url.hash='join='+id;
+    show(label(),'<div class="invite-sheet"><p class="sub" id="inviteWait" role="status"></p><input readonly id="peerCode" dir="ltr"><button class="button primary" id="peerCopy">'+t('کپی لینک دعوت','Copy invite link')+'</button></div>','setup-sheet');
+    $('peerCode').value=url.href;
+    share($('peerCode'),$('peerCopy'));
+    const status=$('inviteWait');
+    while(link===current && Date.now()<expires) {
+      const seconds=Math.max(0,Math.ceil((expires-Date.now())/1000));
+      status.textContent=t('در انتظار هم‌بازی · ','Waiting for your friend · ')+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      let result;
+      try { result=await signal('/invites/'+id+'/answer',{headers:{Authorization:'Bearer '+secret}}); }
+      catch (error) {
+        if(link!==current) return;
+        if(Date.now()>=expires) break;
+        status.textContent=error.message;
+      }
+      if(link!==current) return;
+      if(result?.answer) {
+        status.textContent=t('هم‌بازی وارد شد؛ در حال اتصال…','Your friend joined; connecting…');
+        await current.pc.setRemoteDescription({type:'answer',sdp:decode(result.answer)});
+        return;
+      }
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    if(link===current) {
+      current.close();
+      status.textContent=t('این لینک منقضی شد. برای لینک تازه دوباره اتاق بساز.','This link expired. Create a new room for a fresh link.');
+      $('peerCopy').disabled=true;
+    }
+  }
+  const maxMedia = 5 * 1024 * 1024;
+  const mediaTypes = new Set(['image/jpeg','image/png','image/webp','image/gif','audio/webm','audio/ogg','audio/mp4']);
+  const media = new Map();
+  window.staticAttachmentUrl = id => media.get(id) || '';
+  function forgetAttachment(id) {
+    if (!media.has(id)) return;
+    URL.revokeObjectURL(media.get(id));
+    media.delete(id);
+  }
+  function keepAttachment(id, blob) {
+    forgetAttachment(id);
+    media.set(id, URL.createObjectURL(blob));
+  }
+  function addAttachment(current, owner, transfer) {
+    const {id, mime, replyTo} = transfer;
+    const state = current.state;
+    state.messages.push({id, player:owner, name:state.players[owner].name, media:mime.split('/')[0], sentAt:Date.now(), reactions:{}, replyTo:state.messages.find(entry=>entry.id===replyTo)?.id});
+    trimMessages(state);
+    publish(current);
+  }
+  function trimMessages(state) {
+    while (state.messages.length > 30) forgetAttachment(state.messages.shift().id);
+  }
+  function acceptMedia(current, packet) {
+    if (packet.kind === 'media-start') {
+      if (!/^[a-f0-9-]{1,40}$/.test(packet.id) || !mediaTypes.has(packet.mime) || !Number.isSafeInteger(packet.size) || packet.size < 1 || packet.size > maxMedia || media.has(packet.id)) return;
+      current.incoming = {id:packet.id, mime:packet.mime, replyTo:packet.replyTo, size:packet.size, length:0, parts:[]};
+    } else if (packet.kind === 'media-chunk' && current.incoming?.id === packet.id && typeof packet.bytes === 'string' && packet.bytes.length <= 16400) {
+      const transfer = current.incoming;
+      const bytes = Uint8Array.from(atob(packet.bytes), c => c.charCodeAt(0));
+      transfer.length += bytes.length;
+      if (transfer.length > transfer.size) { current.incoming = null; return; }
+      transfer.parts.push(bytes);
+    } else if (packet.kind === 'media-end' && current.incoming?.id === packet.id) {
+      const transfer = current.incoming;
+      current.incoming = null;
+      if (transfer.length !== transfer.size) return;
+      keepAttachment(transfer.id, new Blob(transfer.parts, {type:transfer.mime}));
+      if (current.host) addAttachment(current,1,transfer);
+    }
+  }
+  window.staticSendAttachment = async (file, replyTo) => {
+    const current = link;
+    if (current?.channel?.readyState !== 'open' || current.sendingMedia) throw Error(t('ارسال فایل فعلاً ممکن نیست.','Cannot send a file right now.'));
+    const mime = file.type.split(';')[0];
+    if (!mediaTypes.has(mime) || !file.size || file.size > maxMedia) throw Error(t('فرمت یا حجم فایل پشتیبانی نمی‌شود.','Unsupported file type or size.'));
+    const id = uuid();
+    const transfer = {id,mime,replyTo,size:file.size};
+    current.sendingMedia = true;
+    try {
+      keepAttachment(id,file);
+      current.send({kind:'media-start',...transfer});
+      const sendDeadline=Date.now()+60000;
+      for (let offset=0;offset<file.size;offset+=12288) {
+        while (current.channel.bufferedAmount > 262144) {
+          if (current.channel.readyState !== 'open' || Date.now()>sendDeadline) throw Error(t('ارسال فایل متوقف شد.','File transfer stalled.'));
+          await new Promise(resolve=>setTimeout(resolve,30));
+        }
+        const bytes = new Uint8Array(await file.slice(offset,offset+12288).arrayBuffer());
+        current.send({kind:'media-chunk',id,bytes:btoa(String.fromCharCode(...bytes))});
+      }
+      current.send({kind:'media-end',id});
+      if (current.host) addAttachment(current,0,transfer);
+      else {
+        const deadline = Date.now()+15000;
+        while (link===current && !room?.messages.some(entry=>entry.id===id) && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,60));
+        if (!room?.messages.some(entry=>entry.id===id)) throw Error(t('ارسال فایل تأیید نشد.','File delivery was not confirmed.'));
+      }
+    } catch (error) { forgetAttachment(id); throw error; }
+    finally { current.sendingMedia = false; }
+  };
   const t = (fa, en) => prefs.lang === 'en' ? en : fa;
   const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
   const player = (id, name) => ({id, name, cell: -1, online: true});
@@ -46,6 +162,7 @@
         for (const request of pending.values()) request.reject(Error('Connection closed'));
         pending.clear();
         pc.close();
+        if (link === current) for (const id of media.keys()) forgetAttachment(id);
         if (link === current) link = null;
       },
       send(data) { current.channel.send(JSON.stringify(data)); }
@@ -65,6 +182,7 @@
   function receiveState(current, state) {
     const before = room;
     room = state;
+    for (const entry of before?.messages??[]) if (entry.media && !state.messages.some(item=>item.id===entry.id)) forgetAttachment(entry.id);
     if (!before) {
       membership = {player: current.host ? 0 : 1};
       stream = current;
@@ -102,12 +220,13 @@
     if (type === 'select' && (validCell || i === -1)) member.cell = i;
     else if (type === 'chat' && text) {
       state.messages.push({id:uuid(), sentAt:Date.now(), player:id, name:member.name, text, clientId:clean(clientId,64), replyTo:state.messages.find(item=>item.id===replyTo)?.id, reactions:{}});
-      if (state.messages.length > 30) state.messages.shift();
+      trimMessages(state);
     } else if (type === 'chat-edit' && entry?.player === id && text) {
       entry.text = text;
       entry.editedAt = Date.now();
-    } else if (type === 'chat-delete' && entry?.player === id) {
+    } else if ((type === 'chat-delete' || type === 'chat-delete-media') && entry?.player === id) {
       state.messages.splice(state.messages.indexOf(entry), 1);
+      forgetAttachment(entry.id);
     } else if (type === 'chat-react' && entry && typeof reaction === 'string' && reaction.length <= 32) {
       if (entry.reactions[id] === reaction) delete entry.reactions[id];
       else entry.reactions[id] = reaction;
@@ -140,9 +259,13 @@
 
   function attach(current, channel) {
     current.channel = channel;
-    channel.onopen = () => {
-      if (!current.host) current.send({kind:'hello', name:current.name});
-    };
+    let greeted=false;
+    function greet() {
+      if (current.host || greeted || channel.readyState!=='open') return;
+      greeted=true;
+      current.send({kind:'hello', name:current.name});
+    }
+    channel.onopen=greet;
     channel.onclose = () => {
       if (link !== current) return;
       current.close();
@@ -156,6 +279,11 @@
       let packet;
       try { packet = JSON.parse(data); } catch { return; }
       if (!packet || typeof packet !== 'object') return;
+      const roomReady=current.host ? current.state?.started : room;
+      if (roomReady && typeof packet.kind==='string' && packet.kind.startsWith('media-')) {
+        try { acceptMedia(current,packet); } catch { current.incoming=null; }
+        return;
+      }
       if (current.host && packet.kind === 'hello' && !current.state.started) {
         current.state.players.push(player(1, clean(packet.name,30) || 'Player 2'));
         current.state.started = Date.now();
@@ -174,6 +302,7 @@
         else request.resolve(packet.value);
       }
     };
+    greet();
   }
 
   window.staticRoomMove = async action => {
@@ -204,13 +333,14 @@
     };
   }
 
-  function setup(offer) {
+  function setup(offer, automaticId) {
     if (location.protocol === 'file:' || !window.RTCPeerConnection) {
       toast(t('برای اتصال دونفره، نسخهٔ منتشرشده رو در مرورگر باز کن.', 'Open the published game in a WebRTC-capable browser to play together.'));
       return;
     }
-    const heading = offer ? t('ورود به اتاق','Join room') : label();
-    show(heading, '<form id="peerSetup"><label>'+t('نام نمایشی','Display name')+'<input name="name" maxlength="30" required dir="auto" autocomplete="nickname"></label>'+(offer ? '' : '<fieldset class="segments game-levels">'+segments('level',levels,solo.level)+'</fieldset>')+'<p class="form-error" id="peerError" role="status" hidden></p><button class="button primary">'+(offer?t('ساخت کد پاسخ','Get reply code'):t('ساخت لینک دعوت','Create invite link'))+'</button></form>', 'setup-sheet');
+    const joining=Boolean(offer || automaticId);
+    const heading = joining ? t('ورود به اتاق','Join room') : label();
+    show(heading, '<form id="peerSetup"><label>'+t('نام نمایشی','Display name')+'<input name="name" maxlength="30" required dir="auto" autocomplete="nickname"></label>'+(joining ? '' : '<fieldset class="segments game-levels">'+segments('level',levels,solo.level)+'</fieldset>')+'<p class="form-error" id="peerError" role="status" hidden></p><button class="button primary">'+(joining?(automaticId?t('ورود به بازی','Join game'):t('ساخت کد پاسخ','Get reply code')):t('ساخت لینک دعوت','Create invite link'))+'</button></form>', 'setup-sheet');
     const form = $('peerSetup');
     form.onsubmit = async event => {
       event.preventDefault();
@@ -222,12 +352,18 @@
       $('peerError').textContent = t('در حال آماده‌سازی اتصال…','Preparing the connection…');
       let current;
       try {
-        current = connection(!offer, name);
-        if (offer) {
-          current.pc.ondatachannel = event => attach(current, event.channel);
+        current = connection(!joining, name);
+        if (joining) {
+          if (automaticId) ({offer}=await signal('/invites/'+automaticId));
+          current.pc.ondatachannel = event => attach(current,event.channel);
           await current.pc.setRemoteDescription({type:'offer',sdp:decode(offer)});
           const reply = await gather(current.pc, await current.pc.createAnswer());
           if (link !== current || !$('dialog').open || !form.isConnected) { current.close(); return; }
+          if (automaticId) {
+            await signal('/invites/'+automaticId+'/answer',post({answer:reply}));
+            if (form.isConnected) $('peerError').textContent=t('در حال اتصال به میزبان…','Connecting to your friend…');
+            return;
+          }
           show(heading,'<div class="invite-sheet"><p class="sub">'+t('کد رو برای دوستت بفرست و این صفحه رو باز نگه دار.','Send this code back to your friend and keep this page open.')+'</p><input id="peerCode" readonly dir="ltr"><button id="peerCopy" class="button primary">'+t('کپی کد پاسخ','Copy reply code')+'</button></div>','setup-sheet');
           $('peerCode').value = reply;
         } else {
@@ -239,6 +375,7 @@
           attach(current, current.pc.createDataChannel('noghteh'));
           const code = await gather(current.pc, await current.pc.createOffer());
           if (link !== current || !$('dialog').open || !form.isConnected) { current.close(); return; }
+          if (signaling) { await offerAutomatic(current,code); return; }
           const url = new URL(location.href);
           url.search = '';
           url.hash = 'play='+code;
@@ -263,7 +400,12 @@
         console.warn('Room setup failed', error);
         current?.close();
         if (form.isConnected) {
-          $('peerError').textContent = t('آماده‌سازی اتصال ناموفق بود. دوباره امتحان کن.','Could not prepare the connection. Try again.');
+          $('peerError').textContent = automaticId ? error.message : t('آماده‌سازی اتصال ناموفق بود. دوباره امتحان کن.','Could not prepare the connection. Try again.');
+        } else if ($('inviteWait')) {
+          $('inviteWait').textContent = t('اتصال برقرار نشد. دوباره اتاق بساز.','Connection failed. Create a new room.');
+          $('peerCopy').disabled = true;
+        }
+        if(form.isConnected){
           event.submitter.disabled = false;
         }
       }
@@ -272,7 +414,11 @@
 
   $('dialog').addEventListener('close', () => { if (!room && !$('dialog').open) link?.close(); });
   $('room').onclick = () => setup();
-  if (opening.startsWith('play=')) {
+  if (opening.startsWith('join=') && /^[\w-]{32}$/.test(opening.slice(5))) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if(signaling) setup(null,opening.slice(5));
+    else toast(t('سرویس دعوت برای این نسخه تنظیم نشده.','The invite service is not configured.'));
+  } else if (opening.startsWith('play=')) {
     history.replaceState(null, '', location.pathname + location.search);
     setup(opening.slice(5));
   }

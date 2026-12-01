@@ -1,30 +1,17 @@
-# نقطه | سودوکو
+# نقطه · نسخهٔ GitHub Pages
 
-نسخهٔ اول یک وب‌اپ فارسی برای مرورگر دسکتاپ و گوشی است. اجرای آن به Node.js نسخهٔ ۲۰ یا بالاتر نیاز دارد و وابستگی قابل‌نصب ندارد.
+بازی تکی را با باز کردن `index.html` امتحان کن. برای انتشار، محتویات این پوشه را در ریشهٔ شاخهٔ `gh-pages` بگذار و در **Settings → Pages** همان شاخه و مسیر **/(root)** را انتخاب کن.
 
-## اجرا
+## دعوت دونفره بدون کد پاسخ
 
-در پوشهٔ پروژه اجرا کنید:
+برای فعال کردن این روش، سرویس کوچک [دعوت](signaling/server.mjs) را روی یک میزبان Node با HTTPS اجرا کن. مقدار `NOGHTEH_ORIGIN` باید فقط مبدأ صفحهٔ منتشرشده باشد، برای مثال `https://username.github.io`، بدون نام مخزن و اسلش پایانی. فرمان اجرا `node signaling/server.mjs` است. در [signaling-config.js](signaling-config.js)، نشانی HTTPS سرویس را در `NOGHTEH_SIGNALING_URL` بگذار و نسخهٔ Pages را دوباره منتشر کن.
 
-```powershell
-npm start
-```
+میزبان اتاق می‌سازد و لینک را برای دوستش می‌فرستد. اولین نفر که ظرف پنج دقیقه لینک را باز کند و نامش را ثبت کند جا می‌گیرد. میزبان همان صفحه را باز نگه می‌دارد. جدول، چت، عکس و ویس بعد از اتصال مستقیماً بین مرورگرها ردوبدل می‌شوند. سرویس دعوت فقط اطلاعات موقت اتصال را نگه می‌دارد. اگر نشانی سرویس را خالی بگذاری، روش دستی لینک و کد پاسخ در دسترس است.
 
-سپس [بازی را باز کنید](http://localhost:4173/). برای بازی روی گوشی در همان شبکه، نشانی IPv4 کامپیوتر و درگاه ۴۱۷۳ را در مرورگر گوشی وارد کنید. برای ساخت اتاق بین دو دستگاه هم بازی را با همین نشانی شبکه باز کنید تا لینک دعوت روی هر دو دستگاه قابل استفاده باشد. در ویندوز، در صورت نیاز دسترسی Node.js را روی شبکهٔ خصوصی مجاز کنید.
+ارسال عکس و ویس تا ۵ مگابایت است. ضبط ویس در مرورگر به HTTPS و اجازهٔ میکروفون نیاز دارد. اگر شبکه‌ها اتصال مستقیم WebRTC را مسدود کنند، برای همان اتصال به TURN نیاز است.
 
-برای بازی از دو شبکهٔ مختلف، سرور Node باید از نشانی HTTPS مشترکی در دسترس باشد. اگر سرور پشت پراکسی است، برای مسیر رویدادهای اتاق بافر پاسخ را غیرفعال کنید.
+## English
 
-## داده‌ها
+Publish the contents of this folder from a GitHub Pages branch root. To enable automatic five-minute invitations, run `node signaling/server.mjs` on an HTTPS Node host. Set `NOGHTEH_ORIGIN` to the Pages origin, without a repository path, and enter the relay’s HTTPS address in `signaling-config.js` before publishing. Without a relay address, manual offer and reply codes are available.
 
-بازی تکی، تنظیمات و رتبه‌های تکی در مرورگر ذخیره می‌شوند. اتاق، چت و رتبه‌های دونفره در حافظهٔ سرور نگه‌داری می‌شوند. با راه‌اندازی دوبارهٔ سرور، این داده‌ها پاک می‌شوند. حساب کاربری و امتیاز روزانه برای فاز بعد هستند.
-
-- `public/engine.js` منطق تولید، اعتبارسنجی، راهنما و حرکت‌ها
-- `public/app.js` رابط کاربر و اتصال زنده
-- `server.js` مدیریت اتاق‌ها و ارسال رویدادهای زنده
-
-
-## GitHub Pages
-
-برای انتشار حالت تک‌نفره، محتویات پوشهٔ public را در ریشهٔ شاخهٔ انتشار یا پوشهٔ docs بگذارید و همان مسیر را به‌عنوان منبع GitHub Pages انتخاب کنید. فایل‌ها با مسیر نسبی بارگیری می‌شوند و در نشانی پروژه هم کار می‌کنند. در صورت بازنشر فونت، فایل Vazirmatn-LICENSE را همراه آن قرار دهید.
-
-برای نسخهٔ کامل، سرور Node را روی میزبانی دارای HTTPS اجرا کنید. همین سرور رابط و API اتاق، چت و رتبه‌بندی دونفره را از یک نشانی ارائه می‌کند. GitHub می‌تواند کد پروژه را نگه دارد و سرور جداگانه آن را اجرا کند.
+Rooms use WebRTC for live moves and chat, including image and voice attachments up to 5 MB. Voice recording requires microphone permission and HTTPS. A TURN relay may be needed on networks that block direct connections.

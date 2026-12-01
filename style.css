@@ -319,14 +319,32 @@ html[dir=rtl] .chat .message-menu{direction:rtl}
 .chat .message{padding:7px 10px}
 .chat .message:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 html body>.message-menu{
-  position:fixed;z-index:20;width:190px;display:grid;gap:4px;
-  padding:7px;margin:0;border-radius:15px;
-  border:1px solid var(--line);background:var(--panel);box-shadow:0 12px 34px #0005;
+  position:fixed;z-index:20;width:min(292px,calc(100vw - 16px));display:grid;gap:6px;
+  padding:0;margin:0;border:0;background:transparent;
 }
-body>.message-menu>button{padding:7px 9px;background:transparent;text-align:start;font-size:.88rem}
-body>.message-menu button:hover,body>.message-menu button:focus-visible{background:var(--soft)}
-body>.message-menu .message-reaction-choices{flex-wrap:nowrap;justify-content:space-between;padding-block-end:5px;border-block-end:1px solid var(--line)}
-body>.message-menu .message-reaction-choices button{padding:3px;background:transparent;font-size:1rem}
+body>.message-menu :is(.message-reaction-choices,.message-menu-actions),
+html body>.message-menu.full-emoji-panel{
+  border:1px solid var(--line);background:var(--panel);box-shadow:0 10px 24px #0005;
+}
+body>.message-menu .message-reaction-choices{
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;
+  padding:5px;border-radius:100px;
+}
+body>.message-menu .message-reaction-choices button{
+  display:grid;place-items:center;min-width:0;height:34px;padding:0;
+  background:transparent;border-radius:50%;font-size:clamp(.8rem,4vw,1.05rem);
+}
+body>.message-menu .message-reaction-choices .reaction-expand{background:var(--cell);color:var(--muted)}
+body>.message-menu .reaction-expand .symbol{width:17px;height:17px}
+body>.message-menu .message-menu-actions{
+  display:grid;gap:2px;inline-size:min(100%,210px);padding:4px;border-radius:13px;
+}
+body>.message-menu .message-menu-actions :is(button,a){
+  display:flex;align-items:center;gap:9px;min-height:37px;
+  width:100%;padding:6px 9px;background:transparent;text-align:start;font-size:.88rem;
+}
+body>.message-menu :is(button,a):hover,body>.message-menu :is(button,a):focus-visible{background:var(--soft)}
+html body>.message-menu.full-emoji-panel{padding:7px;border-radius:13px}
 @media(pointer:coarse){.chat .message{-webkit-touch-callout:none;user-select:none;touch-action:pan-y}}
 
 .room-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:0 14px}

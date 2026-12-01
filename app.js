@@ -483,7 +483,7 @@ function openMessageMenu(entry,mine,line,x,y){
     choices.append(button);
   }
   const more=document.createElement('button');
-  more.type='button';more.textContent='+';more.setAttribute('aria-label',tr('همهٔ ایموجی‌ها'));
+  more.type='button';more.className='reaction-expand';more.innerHTML='<svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';more.setAttribute('aria-label',tr('همهٔ ایموجی‌ها'));
   more.onclick=async()=>{
     await fillEmojiPicker(messageMenu,emoji=>{closeMessageMenu();reactTo(entry,emoji);});
     if(messageMenu.hidden||!messageMenu.classList.contains('full-emoji-panel'))return;
@@ -492,32 +492,35 @@ function openMessageMenu(entry,mine,line,x,y){
     messageMenu.style.top=Math.max(8,Math.min(rect.top,innerHeight-rect.height-8))+'px';
   };
   choices.append(more);
-  messageMenu.append(choices);
+  const actions=document.createElement('div');
+  actions.className='message-menu-actions';
+  messageMenu.append(choices,actions);
   if(entry.media){
     const download=document.createElement('a');
     download.className='message-download';
-    download.href='/api/chat-media/'+encodeURIComponent(entry.id)+'?download=1';
-    download.download='';
+    download.href=window.staticAttachmentUrl(entry.id);
+    download.download='noghteh-'+entry.id;
     download.textContent=tr(entry.media==='image'?'ذخیرهٔ عکس':'ذخیرهٔ ویس');
     download.onclick=closeMessageMenu;
-    messageMenu.append(download);
+    actions.append(download);
   }
   const items=[['پاسخ',()=>{
     setChatContext('reply',entry);
     $('chatInput').focus();
-  }]];
+  },'','undo']];
   if(mine&&!entry.media)items.push(['ویرایش',()=>{
     setChatContext('edit',entry);
     $('chatInput').value=entry.text;
     $('chatInput').focus();
-  }]);
-  if(mine)items.push(['حذف برای هر دو',()=>deleteMessage(entry),'delete-media']);
-  for(const [label,action,className] of items){
+  },'','note']);
+  if(mine)items.push(['حذف برای هر دو',()=>deleteMessage(entry),'delete-media','trash']);
+  for(const [label,action,className,symbol] of items){
     const button=document.createElement('button');
     button.type='button';button.className=className??'';
-    button.textContent=tr(label);
+    if(symbol && paths[symbol])button.innerHTML=icon(symbol);
+    button.append(tr(label));
     button.onclick=()=>{closeMessageMenu();action();};
-    messageMenu.append(button);
+    actions.append(button);
   }
   messageMenu.hidden=false;
   const anchor=line.getBoundingClientRect();
@@ -596,7 +599,7 @@ function updateChat(){
     label.dir=content.dir='auto';label.textContent=m.name;
     if(m.media){
       const attachment=document.createElement(m.media==='image'?'img':'audio');
-      attachment.src='/api/chat-media/'+encodeURIComponent(m.id);
+      attachment.src=window.staticAttachmentUrl(m.id);
       if(m.media==='image'){attachment.alt=tr('عکس');attachment.loading='lazy';}
       else{attachment.controls=true;attachment.preload='none';}
       content.append(attachment);
@@ -819,15 +822,11 @@ function mediaStatus(message=''){
 async function sendAttachment(file){
   if(!connected||!room||!file.size)return false;
   if(file.size>5*1024*1024){toast('حداکثر حجم فایل ۵ مگابایت است.');return false;}
-  const current=membership, id=room.id;
+  const current=membership;
   mediaStatus('در حال ارسال فایل…');
   try{
     const reply=chatContext?.mode==='reply'?chatContext.id:null;
-    const res=await fetch('/api/rooms/'+id+'/media'+(reply?'?replyTo='+encodeURIComponent(reply):''),{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
-    if(!res.ok){
-      const reply=await res.json();
-      throw Error(reply.error);
-    }
+    await window.staticSendAttachment(file,reply);
     if(membership===current&&reply&&chatContext?.id===reply)setChatContext(null);
     return true;
   }catch(error){if(membership===current)toast(error.message);return false;}
