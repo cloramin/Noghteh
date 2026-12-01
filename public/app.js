@@ -3,6 +3,8 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'پیوست':'Attachment','عکس':'Photo','ضبط ویس':'Record voice','توقف و ارسال':'Stop and send','در حال ضبط ویس…':'Recording voice…','در حال ارسال فایل…':'Sending attachment…','حداکثر حجم فایل ۵ مگابایت است.':'Attachments must be 5 MB or less.','فرمت فایل پشتیبانی نمی‌شود.':'Unsupported attachment type.','فایل خالی است.':'The file is empty.','برای ضبط ویس دسترسی میکروفون و HTTPS لازم است.':'Recording needs microphone access and HTTPS.','ضبط ویس انجام نشد.':'Could not record voice.',
+
   'ایموجی':'Emoji','ارسال نشد':'Not sent','در حال ارسال':'Sending',
   'انتخاب نوع بازی و سختی':'Choose game mode and difficulty','کلاسیک':'Classic','کیلر':'Killer','حرفه‌ای':'Expert','استاد':'Master','نهایی':'Extreme','سودوکوی روز':'Daily Sudoku','تاریخ معما':'Puzzle date','در هر ناحیهٔ خط‌چین، عددها تکرار نمی‌شوند و جمعشان باید برابر عدد گوشهٔ ناحیه باشد.':'Digits cannot repeat in a dotted cage and must add up to its corner number.','جمع و اعداد ناحیه‌ها را دوباره بررسی کن.':'Check the cage totals and digits again.',
 
@@ -10,7 +12,7 @@ const copy={
   'کد جدول':'Puzzle code','رتبه‌بندی':'Leaderboard','جدول بازی':'Game board','جدول ۹ در ۹':'9 × 9 grid','مکث یا ادامه':'Pause or resume','سختی بازی را انتخاب کن':'Choose a difficulty','سطح سختی':'Difficulty','شروع بازی':'Start game','آسان':'Easy','متوسط':'Medium','سخت':'Hard',
   'بازی مکث شده':'Game paused','ادامهٔ بازی':'Resume game','پیشرفت حل':'Progress','ابزار حل':'Tools','برگشت':'Undo','پاک‌کن':'Erase','یادداشت':'Notes','راهنما':'Hint','نمایش جواب این خانه':'Reveal this cell','صفحه‌کلید اعداد':'Number pad','خانه':'cells','خالی':'empty','سطر':'Row','ستون':'column','ثابت':'given',
   'بازی تازه':'New game','ساخت اتاق دونفره':'Create a room','لینک دعوت':'Invite link','گفت‌وگو':'Chat','بازگشت به بازی تکی':'Back to solo','گفت‌وگوی اتاق':'Room chat','بستن گفتگو':'Close chat','پیام بنویس…':'Write a message…','پیام':'Message','ارسال پیام':'Send message','بستن':'Close',
-  'برای جابه‌جایی از کلیدهای جهت‌دار و برای ورود عدد از کیبورد یا دکمه‌ها استفاده کن.':'Use the arrow keys to move and the keyboard or number pad to enter digits.',
+  'برای یادداشت‌گذاری، اسپیس را نگه دار و عدد را بزن.':'Hold Space and press a number to add a note.',
   'حالت تک‌نفره':'Solo play','در حال اتصال دوباره…':'Reconnecting…','در انتظار هم‌بازی':'Waiting for another player','اتاق دونفره · متصل':'Two-player room · Connected','هم‌بازی آفلاین است':'Other player is offline','متصل':'Online','آفلاین':'Offline',
   'جدول حل شد':'Puzzle solved','زمان حل':'Time','سطح':'Difficulty','بازی دوباره':'Play again','بازگشت به جدول':'Back to board','مهمان':'Guest','راهنماها':'Hints',
   'با شروع بازی تازه، جدول تکی فعلی جایگزین می‌شود.':'Starting a new game replaces your current solo puzzle.',
@@ -57,6 +59,7 @@ function translate(root){
 const fa=value=>prefs.lang==='en'?String(value):String(value).replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[x]);
 const time=seconds=>fa([Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':'));
 const paths={
+  clip:'<path d="m8 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9a5 5 0 0 1 7 7l-8 8"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
   moon:'<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>',
   sound:'<path d="M3 9h4l5-4v14l-5-4H3zm13 0c2 2 2 4 0 6m2-9c4 3 4 9 0 12"/>',
@@ -315,6 +318,9 @@ function enter(id,data,existing=false){
 }
 function leave(){
   outgoingChat.clear();
+  setAttachMenu(false);
+  $('mediaStatus').hidden=true;
+  if(voiceRecorder?.state==='recording')voiceRecorder.stop();
   setEmojiPicker(false);
   stream?.close();stream=null;room=null;tick=Date.now();membership=null;connected=false;notes=false;
   const url=new URL(location.href);url.searchParams.delete('room');history.replaceState(null,'',url);
@@ -367,7 +373,15 @@ function updateChat(){
   $('messages').replaceChildren(...visible.map(m=>{
     const line=document.createElement('div'), label=document.createElement('b'), content=document.createElement('div');
     line.dataset.id=m.id;line.className='message'+(m.player===membership.player?' mine':'');
-    label.dir=content.dir='auto';label.textContent=m.name;content.textContent=m.text;line.append(label,content);
+    label.dir=content.dir='auto';label.textContent=m.name;
+    if(m.media){
+      const attachment=document.createElement(m.media==='image'?'img':'audio');
+      attachment.src='/api/chat-media/'+encodeURIComponent(m.id);
+      if(m.media==='image'){attachment.alt=tr('عکس');attachment.loading='lazy';}
+      else{attachment.controls=true;attachment.preload='none';}
+      content.append(attachment);
+    }else content.textContent=m.text;
+    line.append(label,content);
     if(m.status){
       const status=document.createElement('small');
       status.textContent=tr(m.status==='failed'?'ارسال نشد':'در حال ارسال');
@@ -535,11 +549,79 @@ $('hint').onclick=async()=>{
 $('reveal').onclick=()=>{
   if(currentHint?.n&&selected===currentHint.i&&active().board.values.join('')===currentHint.board) edit(currentHint.n,true);
 };
+let voiceRecorder=null, askingMic=false;
+function setAttachMenu(open){
+  $('attachMenu').hidden=!open;
+  $('attachToggle').setAttribute('aria-expanded',String(open));
+}
+function mediaStatus(message=''){
+  $('mediaStatus').textContent=tr(message);
+  $('mediaStatus').hidden=!message;
+}
+async function sendAttachment(file){
+  if(!connected||!room||!file.size)return;
+  if(file.size>5*1024*1024){toast('حداکثر حجم فایل ۵ مگابایت است.');return;}
+  const current=membership, id=room.id;
+  mediaStatus('در حال ارسال فایل…');
+  try{
+    const res=await fetch('/api/rooms/'+id+'/media',{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
+    if(!res.ok){
+      const reply=await res.json();
+      throw Error(reply.error);
+    }
+  }catch(error){if(membership===current)toast(error.message);}
+  finally{if(membership===current)mediaStatus();}
+}
+$('attachToggle').onclick=()=>{
+  setEmojiPicker(false);
+  setAttachMenu($('attachMenu').hidden);
+};
+document.addEventListener('click',event=>{if(!event.target.closest('.attach-wrap'))setAttachMenu(false);});
+$('photoPick').onclick=()=>{setAttachMenu(false);$('photoInput').click();};
+$('photoInput').onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(file)sendAttachment(file);
+};
+$('voicePick').onclick=async()=>{
+  if(voiceRecorder?.state==='recording'){voiceRecorder.stop();setAttachMenu(false);return;}
+  if(askingMic||!connected||!room)return;
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('برای ضبط ویس دسترسی میکروفون و HTTPS لازم است.');return;}
+  const current=membership;
+  let microphone;
+  askingMic=true;
+  try{
+    microphone=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(membership!==current){microphone.getTracks().forEach(track=>track.stop());return;}
+    const mimeType=['audio/webm','audio/mp4','audio/ogg'].find(type=>MediaRecorder.isTypeSupported(type));
+    const recorder=new MediaRecorder(microphone,mimeType?{mimeType}:undefined);
+    const parts=[];
+    recorder.ondataavailable=event=>{if(event.data.size)parts.push(event.data);};
+    const limit=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},60000);
+    recorder.onstop=()=>{
+      clearTimeout(limit);
+      microphone.getTracks().forEach(track=>track.stop());
+      voiceRecorder=null;
+      $('voicePick').textContent=tr('ضبط ویس');
+      if(membership===current){
+        mediaStatus();
+        sendAttachment(new Blob(parts,{type:recorder.mimeType}));
+      }
+    };
+    recorder.start();
+    voiceRecorder=recorder;
+    $('voicePick').textContent=tr('توقف و ارسال');
+    mediaStatus('در حال ضبط ویس…');
+  }catch{
+    microphone?.getTracks().forEach(track=>track.stop());
+    if(membership===current)toast('ضبط ویس انجام نشد.');
+  }finally{askingMic=false;}
+};
 function setEmojiPicker(open){
   $('emojiPicker').hidden=!open;
   $('emojiToggle').setAttribute('aria-expanded',String(open));
 }
-for(const emoji of ['😀','😂','😍','🥰','😎','🤔','😅','🥲','😭','😮','😴','🤯','👍','👏','🙌','🙏','❤️','🔥','✨','🎉','💯','👀','🧠','🤝']){
+for(const emoji of ['😭','🤣','🙏🏻','❤️','😤','🥺','🤬','🤓','🧐','🤔','👊🏻','👋🏻','👍🏻','👎🏻','👏🏻','🤝','😎','🥹','🥲']){
   const button=document.createElement('button');
   button.type='button';button.textContent=emoji;
   button.onclick=()=>{
@@ -551,14 +633,14 @@ for(const emoji of ['😀','😂','😍','🥰','😎','🤔','😅','🥲','�
   };
   $('emojiPicker').append(button);
 }
-$('emojiToggle').onclick=()=>setEmojiPicker($('emojiPicker').hidden);
+$('emojiToggle').onclick=()=>{setAttachMenu(false);setEmojiPicker($('emojiPicker').hidden);};
 document.addEventListener('click',event=>{if(!event.target.closest('.emoji-wrap'))setEmojiPicker(false);});
 $('chatToggle').onclick=()=>{
   $('chat').hidden=!$('chat').hidden;
-  setEmojiPicker(false);updateChat();
+  setEmojiPicker(false);setAttachMenu(false);updateChat();
   if(!$('chat').hidden)$('chatInput').focus();
 };
-$('chatClose').onclick=()=>{$('chat').hidden=true;setEmojiPicker(false);$('chatToggle').focus();};
+$('chatClose').onclick=()=>{$('chat').hidden=true;setEmojiPicker(false);setAttachMenu(false);$('chatToggle').focus();};
 $('chatForm').onsubmit=async event=>{
   event.preventDefault();
   const input=$('chatInput'), message=input.value.trim();
@@ -585,17 +667,40 @@ $('chatForm').onsubmit=async event=>{
     }
   }
 };
+let spaceHeld=false, spaceUsed=false;
+function clearSpaceShortcut(){
+  spaceHeld=false;
+  spaceUsed=false;
+}
+window.addEventListener('blur',clearSpaceShortcut);
+document.addEventListener('visibilitychange',clearSpaceShortcut);
+document.addEventListener('keyup',event=>{
+  if(event.code!=='Space')return;
+  if(spaceUsed)event.preventDefault();
+  clearSpaceShortcut();
+});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!$('emojiPicker').hidden){setEmojiPicker(false);$('emojiToggle').focus();return;}
-  if($('dialog').open||e.altKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable]')||(!room&&(!solo.started||solo.paused)))return;
-  const i=selected, col=i%9, arrows={ArrowUp:i>=9?i-9:i,ArrowDown:i<72?i+9:i,ArrowLeft:col?i-1:i,ArrowRight:col<8?i+1:i};
-  if(!e.ctrlKey&&e.key in arrows){e.preventDefault();select(arrows[e.key]);cells[selected]?.focus();return;}
-  const digit='۰۱۲۳۴۵۶۷۸۹'.includes(e.key)&&e.key.length===1?'۰۱۲۳۴۵۶۷۸۹'.indexOf(e.key):'٠١٢٣٤٥٦٧٨٩'.includes(e.key)&&e.key.length===1?'٠١٢٣٤٥٦٧٨٩'.indexOf(e.key):/^[0-9]$/.test(e.key)?Number(e.key):null;
-  if(e.ctrlKey){
-    const noteDigit=digit??Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]);
-    if(noteDigit>=1&&noteDigit<=9){e.preventDefault();if(!e.repeat)edit(noteDigit,false,true);}
+  if($('dialog').open||e.isComposing||e.altKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable]')||(!room&&(!solo.started||solo.paused)))return;
+  if(e.code==='Space'&&!e.ctrlKey){
+    spaceHeld=true;
+    if(!e.target.closest('button:not(.cell),a'))e.preventDefault();
     return;
   }
+  const i=selected, col=i%9, arrows={ArrowUp:i>=9?i-9:i,ArrowDown:i<72?i+9:i,ArrowLeft:col?i-1:i,ArrowRight:col<8?i+1:i};
+  const localized='۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩';
+  const position=e.key.length===1?localized.indexOf(e.key):-1;
+  const digit=position>=0?position%10:/^[0-9]$/.test(e.key)?Number(e.key):null;
+  if(spaceHeld||e.ctrlKey){
+    const noteDigit=digit??Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]);
+    if(noteDigit>=1&&noteDigit<=9){
+      e.preventDefault();
+      spaceUsed=spaceHeld;
+      if(!e.repeat)edit(noteDigit,false,true);
+    }
+    return;
+  }
+  if(e.key in arrows){e.preventDefault();select(arrows[e.key]);cells[selected]?.focus();return;}
   if(digit!==null||['Backspace','Delete'].includes(e.key)){e.preventDefault();edit(digit??0);}
 });
 let tick=Date.now();

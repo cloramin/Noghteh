@@ -5,6 +5,18 @@ import {readFile} from 'node:fs/promises';
 import {levels,puzzle,newBoard,change,completed,hint,solve,decodeKillerChallenge} from './public/engine.js';
 
 const rooms=new Map(), scores=[];
+const attachments=new Map();
+let attachmentBytes=0;
+const mediaLimit=5*1024*1024;
+const mediaTypes=new Set(['image/jpeg','image/png','image/webp','image/gif','audio/webm','audio/ogg','audio/mp4']);
+function removeAttachment(id){
+  const media=attachments.get(id);
+  if(media){attachmentBytes-=media.data.length;attachments.delete(id);}
+}
+function addMessage(room,entry){
+  room.messages.push(entry);
+  if(room.messages.length>100)removeAttachment(room.messages.shift().id);
+}
 const challengeAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const challengeFile=process.env.NOGHTEH_CHALLENGE_FILE||new URL('./challenges.jsonl',import.meta.url);
 const challenges=new Map(), challengeCodes=new Map();
@@ -74,6 +86,12 @@ const server=http.createServer(async(req,res)=>{
       if(!payload) return fail(res,'این کد چالش پیدا نشد.',404);
       return json(res,{payload});
     }
+    const mediaPath=/^\/api\/chat-media\/([a-f0-9-]+)$/.exec(path);
+    if(req.method==='GET'&&mediaPath){
+      const media=attachments.get(mediaPath[1]);
+      if(!media)return fail(res,'فایل در دسترس نیست.',404);
+      return res.writeHead(200,{'Content-Type':media.type,'Content-Length':media.data.length,'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'}).end(media.data);
+    }
     if(req.method==='GET' && path==='/api/scores') return json(res,scores);
     if(req.method==='GET' && Object.hasOwn(files,path)){
       const file=files[path];
@@ -89,7 +107,7 @@ const server=http.createServer(async(req,res)=>{
       room.members.push(member);rooms.set(id,room);
       return json(res,{token:member.token,player:0,room:view(room)});
     }
-    const match=/^\/api\/rooms\/([a-f0-9-]+)\/(join|events|move)$/.exec(path);
+    const match=/^\/api\/rooms\/([a-f0-9-]+)\/(join|events|move|media)$/.exec(path);
     if(!match) return fail(res,'مسیر پیدا نشد.',404);
     const room=rooms.get(match[1]);
     if(!room) return fail(res,'اتاق دیگر در دسترس نیست.',404);
@@ -113,13 +131,32 @@ const server=http.createServer(async(req,res)=>{
       res.on('close',()=>{clearInterval(pulse);room.listeners.delete(res);member.online=--member.connections>0;room.touched=Date.now();send(room);});
       return;
     }
+    if(action==='media'&&req.method==='POST'){
+      const type=(req.headers['content-type']||'').split(';')[0];
+      if(!mediaTypes.has(type))return fail(res,'فرمت فایل پشتیبانی نمی‌شود.',415);
+      if(Number(req.headers['content-length'])>mediaLimit)return fail(res,'حداکثر حجم فایل ۵ مگابایت است.',413);
+      const parts=[];
+      let length=0;
+      for await(const part of req){
+        length+=part.length;
+        if(length>mediaLimit)return fail(res,'حداکثر حجم فایل ۵ مگابایت است.',413);
+        parts.push(part);
+      }
+      if(!length)return fail(res,'فایل خالی است.');
+      if(attachmentBytes+length>64*1024*1024)return fail(res,'ظرفیت سرور پر است.',503);
+      const id=token();
+      attachments.set(id,{type,data:Buffer.concat(parts,length)});
+      attachmentBytes+=length;
+      addMessage(room,{id,name:member.name,player,media:type.split('/')[0]});
+      send(room);
+      return json(res,{ok:true});
+    }
     if(action!=='move'||req.method!=='POST') return fail(res,'عملیات نامعتبر است.');
     const {type,i,n,note,message,clientId}=await body(req);
     const validCell=Number.isInteger(i)&&i>=0&&i<81;
     if(type==='select'&&validCell) member.cell=i;
     else if(type==='chat'&&clean(message,400)){
-      room.messages.push({name:member.name,player,text:clean(message,400),id:token(),clientId:clean(clientId,64)});
-      if(room.messages.length>100) room.messages.shift();
+      addMessage(room,{name:member.name,player,text:clean(message,400),id:token(),clientId:clean(clientId,64)});
     } else if(room.started&&!room.finished&&type==='reset'){
       room.board=newBoard(room.givens);
       room.history=[];room.resets++;room.started=Date.now();room.last=null;
@@ -145,7 +182,10 @@ const server=http.createServer(async(req,res)=>{
   }catch{if(!res.headersSent) fail(res,'درخواست انجام نشد.');else res.end();}
 });
 setInterval(()=>{
-  for(const [id,room] of rooms) if(!room.listeners.size&&Date.now()-room.touched>7200000) rooms.delete(id);
+  for(const [id,room] of rooms) if(!room.listeners.size&&Date.now()-room.touched>7200000){
+    for(const entry of room.messages)removeAttachment(entry.id);
+    rooms.delete(id);
+  }
 },60000).unref();
 const port=Number(process.env.PORT||4173);
 server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log('http://localhost:'+port));
