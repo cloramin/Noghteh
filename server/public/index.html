@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111318"><title>نقطه | سودوکو</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script></head>
+<body>
+<header class="top"><div class="top-inner">
+  <a class="brand" href="./" aria-label="نقطه، صفحه بازی"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>نقطه<span class="brand-sub">سودوکو</span></a>
+  <div class="header-actions"><button id="lang" class="icon" aria-label="English">EN</button><button id="theme" class="icon" aria-label="تغییر پوسته"></button><button id="sound" class="icon" aria-label="تغییر صدا"></button></div>
+</div></header>
+<main>
+<section class="intro"><div><h1>سودوکو</h1><p id="subtitle">یک جدول، یک جواب.</p></div><div class="intro-actions"><button id="daily" class="button secondary">سودوکوی روز</button><button id="importBoard" class="button secondary">کد جدول</button><button id="leader" class="button secondary"><span data-icon="trophy"></span>رتبه‌بندی</button></div></section>
+<section class="room-toolbar" id="roomActions" hidden><button id="invite" class="button primary" aria-label="لینک دعوت"><span data-icon="link"></span><span class="tool-label">لینک دعوت</span></button><button id="partnerCursor" aria-label="نشانگر هم‌بازی" class="button secondary room-switch" type="button" role="switch" aria-checked="true"><span class="tool-label">نشانگر هم‌بازی</span><i aria-hidden="true"></i></button><button id="exit" class="button secondary" aria-label="بازگشت به بازی تکی"><span data-icon="exit"></span><span class="tool-label">بازگشت به بازی تکی</span></button></section>
+<div class="layout">
+<section class="play" aria-label="جدول بازی">
+  <div class="board-head"><div class="board-label"><span id="difficulty" class="tag"></span><span id="presence"></span></div><div class="timer"><span data-icon="clock"></span><time id="timer" dir="ltr">۰۰:۰۰</time><button id="pause" class="icon small" aria-label="مکث یا ادامه"></button></div></div>
+  <div class="board-wrap"><div id="board" class="board" dir="ltr" aria-label="جدول ۹ در ۹"></div><div id="ready" class="cover ready" hidden><div class="start-card"><h2>بازی تازه</h2><button id="chooseGame" class="button primary">انتخاب نوع بازی و سختی</button></div></div><div id="paused" class="cover" hidden><div class="start-card pause-card"><span class="sheet-symbol" data-icon="pause"></span><h2>بازی مکث شده</h2><button class="button primary" id="resume">ادامهٔ بازی</button></div></div></div>
+  <div class="board-foot"><span id="progress"></span><progress id="meter" max="1" value="0" aria-label="پیشرفت حل"></progress></div>
+</section>
+<aside class="controls">
+  <section class="panel tools" id="tools"><h2>ابزار حل</h2><div class="actions">
+    <button id="undo" aria-label="برگشت"><span data-icon="undo"></span><span class="tool-label">برگشت</span></button>
+    <button id="erase" aria-label="پاک‌کن"><span data-icon="erase"></span><span class="tool-label">پاک‌کن</span></button>
+    <button id="notes" aria-label="یادداشت" aria-pressed="false"><span data-icon="note"></span><span class="tool-label">یادداشت</span></button>
+    <button id="hint" aria-label="راهنما"><span data-icon="bulb"></span><span class="tool-label">راهنما</span></button>
+  </div><div id="keys" class="keys" dir="ltr" aria-label="صفحه‌کلید اعداد"></div><div id="hintBox" class="hint-box" hidden><span class="hint-icon" data-icon="bulb"></span><p id="hintText" role="status"></p><button id="reveal" class="button secondary">نمایش جواب این خانه</button></div></section>
+  <section class="panel game-actions" id="soloActions"><button id="new" class="button primary"><span data-icon="plus"></span>بازی تازه</button><button id="reset" class="button secondary" aria-label="ریست جدول"><span data-icon="reset"></span><span class="tool-label">ریست جدول</span></button><button id="room" class="button secondary"><span data-icon="users"></span>ساخت اتاق دونفره</button></section>
+  <section class="panel chat" id="chat" hidden><div class="chat-head"><div class="chat-heading"><span class="chat-mark" id="chatAvatar" aria-hidden="true">·</span><div class="chat-heading-copy"><h2><bdi id="chatPartner">گفت‌وگوی اتاق</bdi></h2><p id="chatPresence"></p></div></div></div><div id="messages" role="log"></div><p id="mediaStatus" class="sub" role="status" hidden></p><div id="chatContext" class="chat-context" hidden><span id="chatContextText"></span><button type="button" class="icon" id="cancelChatContext" aria-label="بستن" data-icon="close"></button></div><div id="voiceTray" class="voice-tray" hidden><div id="voiceRecording" class="voice-row" hidden><time id="voiceTime" dir="ltr">۰۰:۰۰</time><progress id="voiceProgress" max="60" value="0" aria-label="پیشرفت ضبط"></progress><button id="voiceStop" type="button" class="icon" aria-label="توقف ضبط"><span data-icon="stop"></span></button></div><div id="voiceReview" class="voice-row" hidden><button id="voiceDiscard" type="button" class="icon" aria-label="حذف پیش‌نویس ویس"><span data-icon="trash"></span></button><audio id="voiceAudio" controls preload="metadata"></audio><button id="voiceSend" type="button" class="button primary" aria-label="ارسال ویس"><span data-icon="send"></span></button></div></div><form id="chatForm"><div class="attach-wrap"><button type="button" class="icon" id="attachToggle" aria-label="پیوست" aria-expanded="false" aria-controls="attachMenu"><span data-icon="clip"></span></button><div id="attachMenu" class="attach-menu" hidden><button type="button" id="photoPick">عکس</button><button type="button" id="voicePick">ضبط ویس</button></div><input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden></div><div class="emoji-wrap"><button type="button" class="icon" id="emojiToggle" aria-label="ایموجی" aria-expanded="false" aria-controls="emojiPicker">☺</button><div id="emojiPicker" class="emoji-picker" hidden></div></div><input id="chatInput" dir="auto" maxlength="400" placeholder="Write a message..." aria-label="پیام" required><button class="button primary" id="sendChat" aria-label="ارسال پیام"><span data-icon="send"></span></button></form></section>
+</aside>
+</div>
+<p class="keyboard-help">برای یادداشت‌گذاری، اسپیس را نگه دار و عدد را بزن.</p>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-head"><h2 id="dialogTitle"></h2><button id="close" class="icon" aria-label="بستن" data-icon="close"></button></div><div id="dialogBody"></div></dialog>
+</body></html>
