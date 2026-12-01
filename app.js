@@ -105,7 +105,10 @@ const empty=Array(81).fill(0);
 let solo=started?saved:{started:false,level:saved?.level??'medium',givens:empty,board:newBoard(empty),history:[],hints:0,resets:0,seconds:0,paused:false,finished:false}, room=null, membership=null, stream=null, connected=false;
 let selected=40, notes=false, currentHint=null, toastTimer, flashTimer, lastRoomMove=0;
 let audio, moveQueue=Promise.resolve();
-const inviteId=new URL(location.href).searchParams.get('room');
+const launchParams=new URL(location.href).searchParams;
+const inviteId=launchParams.get('room');
+const localRoomUrl='http://localhost:4192/?createRoom=1';
+const localPreview=location.protocol==='file:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname);
 function fresh(level, challenge=null, mode='classic'){
   const {givens,solution,cages=[]}=challenge||puzzle(level,mode);
   solo={started:true,givens,solution,cages,mode,day:challenge?.day,challenge:challenge?.record??null,unranked:Boolean(challenge),level,board:newBoard(givens),history:[],hints:0,resets:0,seconds:0,paused:false,finished:false};
@@ -314,7 +317,7 @@ function dailyDialog(){
 async function api(url, data, key){
   if(location.protocol==='file:')throw Error('بازی دونفره را از لینک سرور نقطه باز کن.');
   const res=await fetch(url,data===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:key}:{})},body:JSON.stringify(data)});
-  if(!res.headers.get('Content-Type')?.includes('application/json')) throw Error('بازی دونفره را از لینک سرور نقطه باز کن.');
+  if(!res.headers.get('Content-Type')?.includes('application/json')) throw Error('بازی دونفره را از لینک سرور نقطه باز کن.',{cause:'static-host'});
   const result=await res.json();
   if(!res.ok) throw Error(result.error||'ارتباط با سرور برقرار نشد.');
   return result;
@@ -385,7 +388,18 @@ function roomDialog(id){
       const data=await api('/api/rooms'+(id?'/'+encodeURIComponent(id)+'/join':''),{name,level:new FormData(e.currentTarget).get('level')});
       save('name',name);close();enter(data.room.id,data);
       if(!id) invite(false);
-    }catch(error){if($('roomError')){$('roomError').textContent=tr(error.message);$('roomError').hidden=false;}}finally{button.disabled=false;}
+     }catch(error){
+      const status=$('roomError');
+      if(!status)return;
+      if(error.cause==='static-host'&&localPreview&&location.port!=='4192'){
+        location.assign(localRoomUrl);
+        return;
+      }
+      status.textContent=error.cause==='static-host'
+        ?(prefs.lang==='en'?'This page serves solo play. Open the public address of the Noghteh Node server for rooms.':'این آدرس نسخهٔ تک‌نفره است. برای ساخت اتاق، آدرس عمومی سرور Node نقطه رو باز کن.')
+        :tr(error.message);
+      status.hidden=false;
+    }finally{button.disabled=false;}
   };
 }
 async function invite(renew=true){
@@ -755,7 +769,10 @@ $('lang').onclick=()=>{
   for(const [i,key] of Array.from($('keys').children).entries()) key.textContent=fa(i+1);
   render();
 };
-$('new').onclick=newDialog;$('leader').onclick=leader;$('room').onclick=()=>roomDialog();
+$('new').onclick=newDialog;$('leader').onclick=leader;$('room').onclick=()=>{
+  if(location.protocol==='file:'){location.assign(localRoomUrl);return;}
+  roomDialog();
+};
 $('theme').onclick=()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';setPrefs();};
 $('sound').onclick=()=>{prefs.mute=!prefs.mute;setPrefs();sound('set');};
 $('pause').onclick=$('resume').onclick=pause;
@@ -1070,6 +1087,12 @@ setInterval(()=>{
 document.addEventListener('visibilitychange',()=>{tick=Date.now();});
 const incomingChallenge=new URL(location.href).searchParams.get('challenge');
 if(incomingChallenge&&!inviteId)openChallenge(incomingChallenge);
+if(!inviteId&&!incomingChallenge&&launchParams.get('createRoom')==='1'){
+  if(location.protocol!=='file:'){
+    const url=new URL(location.href);url.searchParams.delete('createRoom');history.replaceState(null,'',url);
+    roomDialog();
+  }
+}
 if(inviteId){
   let existing;
   try{existing=JSON.parse(sessionStorage.getItem('room-'+inviteId));}catch{}
