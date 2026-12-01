@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'ایموجی':'Emoji','ارسال نشد':'Not sent','در حال ارسال':'Sending',
   'انتخاب نوع بازی و سختی':'Choose game mode and difficulty','کلاسیک':'Classic','کیلر':'Killer','حرفه‌ای':'Expert','استاد':'Master','نهایی':'Extreme','سودوکوی روز':'Daily Sudoku','تاریخ معما':'Puzzle date','در هر ناحیهٔ خط‌چین، عددها تکرار نمی‌شوند و جمعشان باید برابر عدد گوشهٔ ناحیه باشد.':'Digits cannot repeat in a dotted cage and must add up to its corner number.','جمع و اعداد ناحیه‌ها را دوباره بررسی کن.':'Check the cage totals and digits again.',
 
   'نقطه':'Noghteh','سودوکو':'Sudoku','نقطه، صفحه بازی':'Noghteh, game home','تغییر پوسته':'Toggle theme','تغییر صدا':'Toggle sound','پوسته روشن':'Light theme','پوسته تاریک':'Dark theme','وصل صدا':'Unmute','قطع صدا':'Mute',
@@ -202,11 +203,11 @@ function render(){
   }));
   updateClock();
 }
-function edit(n,force=false){
+function edit(n,force=false,asNote=false){
   const {board,givens}=active(), i=selected;
   if(i<0||givens[i]||(!room&&(!solo.started||solo.paused||solo.finished))) return;
   if(room&&(!connected||!room.started||room.finished)) return;
-  const note=notes&&!force;
+  const note=asNote||(notes&&!force);
   if(note&&n&&board.values[i]) return;
   clearHint();
   sound('set');
@@ -313,6 +314,8 @@ function enter(id,data,existing=false){
   render();
 }
 function leave(){
+  outgoingChat.clear();
+  setEmojiPicker(false);
   stream?.close();stream=null;room=null;tick=Date.now();membership=null;connected=false;notes=false;
   const url=new URL(location.href);url.searchParams.delete('room');history.replaceState(null,'',url);
   $('chat').hidden=true;selected=solo.givens.indexOf(0);clearHint();render();
@@ -340,6 +343,8 @@ function invite(){
     if(copied&&$('copy')){$('copy').innerHTML=icon('check')+'<span>'+tr('لینک کپی شد')+'</span>';}
   };
 }
+const outgoingChat=new Map();
+let chatSignature;
 function updateChat(){
   if(!$('chat').hidden) unread=0;
   else if(seen!==null){
@@ -348,15 +353,27 @@ function updateChat(){
   }else if($('messages').dataset.initial) unread+=room.messages.filter(m=>m.player!==membership.player).length;
   seen=room.messages.at(-1)?.id??null;$('messages').dataset.initial='1';
   $('unread').hidden=!unread;$('unread').textContent=fa(unread);
-  if(!room.messages.length){
+  for(const entry of room.messages){
+    if(entry.player===membership.player) outgoingChat.delete(entry.clientId);
+  }
+  const visible=[...room.messages,...[...outgoingChat.values()].filter(entry=>entry.roomId===room.id)];
+  const signature=JSON.stringify([room.id,visible.map(entry=>[entry.id,entry.status])]);
+  if(signature===chatSignature)return;
+  chatSignature=signature;
+  if(!visible.length){
     const emptyState=document.createElement('p');emptyState.className='chat-empty sub';emptyState.textContent=tr('گفت‌وگو را با یک پیام شروع کن.');
     $('messages').replaceChildren(emptyState);return;
   }
-  if($('messages').lastElementChild?.dataset.id===seen)return;
-  $('messages').replaceChildren(...room.messages.map(m=>{
+  $('messages').replaceChildren(...visible.map(m=>{
     const line=document.createElement('div'), label=document.createElement('b'), content=document.createElement('div');
     line.dataset.id=m.id;line.className='message'+(m.player===membership.player?' mine':'');
-    label.dir=content.dir='auto';label.textContent=m.name;content.textContent=m.text;line.append(label,content);return line;
+    label.dir=content.dir='auto';label.textContent=m.name;content.textContent=m.text;line.append(label,content);
+    if(m.status){
+      const status=document.createElement('small');
+      status.textContent=tr(m.status==='failed'?'ارسال نشد':'در حال ارسال');
+      line.append(status);
+    }
+    return line;
   }));
   $('messages').scrollTop=$('messages').scrollHeight;
 }
@@ -518,17 +535,67 @@ $('hint').onclick=async()=>{
 $('reveal').onclick=()=>{
   if(currentHint?.n&&selected===currentHint.i&&active().board.values.join('')===currentHint.board) edit(currentHint.n,true);
 };
-$('chatToggle').onclick=()=>{$('chat').hidden=!$('chat').hidden;updateChat();if(!$('chat').hidden)$('chatInput').focus();};
-$('chatClose').onclick=()=>{$('chat').hidden=true;$('chatToggle').focus();};
-$('chatForm').onsubmit=async e=>{
-  e.preventDefault();const input=$('chatInput'), message=input.value;
-  if(message.trim()&&await move({type:'chat',message})&&input.value===message)input.value='';
+function setEmojiPicker(open){
+  $('emojiPicker').hidden=!open;
+  $('emojiToggle').setAttribute('aria-expanded',String(open));
+}
+for(const emoji of ['😀','😂','😍','🥰','😎','🤔','😅','🥲','😭','😮','😴','🤯','👍','👏','🙌','🙏','❤️','🔥','✨','🎉','💯','👀','🧠','🤝']){
+  const button=document.createElement('button');
+  button.type='button';button.textContent=emoji;
+  button.onclick=()=>{
+    const input=$('chatInput');
+    const start=input.selectionStart??input.value.length;
+    const end=input.selectionEnd??start;
+    if(input.value.length-end+start+emoji.length<=input.maxLength)input.setRangeText(emoji,start,end,'end');
+    setEmojiPicker(false);input.focus();
+  };
+  $('emojiPicker').append(button);
+}
+$('emojiToggle').onclick=()=>setEmojiPicker($('emojiPicker').hidden);
+document.addEventListener('click',event=>{if(!event.target.closest('.emoji-wrap'))setEmojiPicker(false);});
+$('chatToggle').onclick=()=>{
+  $('chat').hidden=!$('chat').hidden;
+  setEmojiPicker(false);updateChat();
+  if(!$('chat').hidden)$('chatInput').focus();
+};
+$('chatClose').onclick=()=>{$('chat').hidden=true;setEmojiPicker(false);$('chatToggle').focus();};
+$('chatForm').onsubmit=async event=>{
+  event.preventDefault();
+  const input=$('chatInput'), message=input.value.trim();
+  if(!message||!connected||!room||outgoingChat.size>=100)return;
+  const roomId=room.id, current=membership;
+  const id=typeof crypto.randomUUID==='function'?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-');
+  const pending={id,roomId,player:current.player,name:room.players.find(player=>player.id===current.player)?.name,text:message,status:'pending'};
+  outgoingChat.set(id,pending);
+  input.value='';setEmojiPicker(false);updateChat();
+  try{
+    await api('/api/rooms/'+roomId+'/move',{type:'chat',message,clientId:id},current.token);
+    if(membership===current&&outgoingChat.has(id)){
+      // The room event confirms delivery and replaces this local bubble.
+      pending.status=null;
+      updateChat();
+    }
+  }catch(error){
+    if(membership===current&&outgoingChat.has(id)){
+      pending.status='failed';
+      if(!input.value)input.value=message;
+      updateChat();
+      outgoingChat.delete(id);
+      toast(error.message);
+    }
+  }
 };
 document.addEventListener('keydown',e=>{
-  if($('dialog').open||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable]')||(!room&&(!solo.started||solo.paused)))return;
+  if(e.key==='Escape'&&!$('emojiPicker').hidden){setEmojiPicker(false);$('emojiToggle').focus();return;}
+  if($('dialog').open||e.altKey||e.metaKey||e.target.closest('input,textarea,select,[contenteditable]')||(!room&&(!solo.started||solo.paused)))return;
   const i=selected, col=i%9, arrows={ArrowUp:i>=9?i-9:i,ArrowDown:i<72?i+9:i,ArrowLeft:col?i-1:i,ArrowRight:col<8?i+1:i};
-  if(e.key in arrows){e.preventDefault();select(arrows[e.key]);cells[selected]?.focus();return;}
+  if(!e.ctrlKey&&e.key in arrows){e.preventDefault();select(arrows[e.key]);cells[selected]?.focus();return;}
   const digit='۰۱۲۳۴۵۶۷۸۹'.includes(e.key)&&e.key.length===1?'۰۱۲۳۴۵۶۷۸۹'.indexOf(e.key):'٠١٢٣٤٥٦٧٨٩'.includes(e.key)&&e.key.length===1?'٠١٢٣٤٥٦٧٨٩'.indexOf(e.key):/^[0-9]$/.test(e.key)?Number(e.key):null;
+  if(e.ctrlKey){
+    const noteDigit=digit??Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]);
+    if(noteDigit>=1&&noteDigit<=9){e.preventDefault();if(!e.repeat)edit(noteDigit,false,true);}
+    return;
+  }
   if(digit!==null||['Backspace','Delete'].includes(e.key)){e.preventDefault();edit(digit??0);}
 });
 let tick=Date.now();

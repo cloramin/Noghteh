@@ -114,11 +114,11 @@ const server=http.createServer(async(req,res)=>{
       return;
     }
     if(action!=='move'||req.method!=='POST') return fail(res,'عملیات نامعتبر است.');
-    const {type,i,n,note,message}=await body(req);
+    const {type,i,n,note,message,clientId}=await body(req);
     const validCell=Number.isInteger(i)&&i>=0&&i<81;
     if(type==='select'&&validCell) member.cell=i;
     else if(type==='chat'&&clean(message,400)){
-      room.messages.push({name:member.name,player,text:clean(message,400),id:token()});
+      room.messages.push({name:member.name,player,text:clean(message,400),id:token(),clientId:clean(clientId,64)});
       if(room.messages.length>100) room.messages.shift();
     } else if(room.started&&!room.finished&&type==='reset'){
       room.board=newBoard(room.givens);
