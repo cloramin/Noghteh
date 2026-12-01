@@ -36,6 +36,7 @@
       if(result?.answer) {
         status.textContent=t('هم‌بازی وارد شد؛ در حال اتصال…','Your friend joined; connecting…');
         await current.pc.setRemoteDescription({type:'answer',sdp:decode(result.answer)});
+        waitForConnection(current);
         return;
       }
       await new Promise(resolve=>setTimeout(resolve,1000));
@@ -152,6 +153,26 @@
     return encode(peer.localDescription.sdp);
   }
 
+  function connectionFailed(current) {
+    if (link !== current) return;
+    current.close();
+    if (room) {
+      leave();
+      toast(t('ارتباط با هم‌بازی قطع شد.', 'Your partner disconnected.'));
+      return;
+    }
+    show(label(),'<div class="invite-sheet"><p class="form-error" role="status">'+
+      t('دو مرورگر نتونستن اتصال مستقیم برقرار کنن. برای امتحان دوباره، لینک تازه بساز. اگر روی همین دو شبکه تکرار شد، اتصال به رلهٔ TURN نیاز داره.',
+        'The browsers could not connect directly. Start with a new link. If this keeps happening on these networks, a TURN relay is needed.')+
+      '</p><button id="peerRetry" class="button primary">'+t('ساخت اتاق تازه','Create new room')+'</button></div>','setup-sheet');
+    $('peerRetry').onclick=()=>setup();
+  }
+
+  function waitForConnection(current) {
+    clearTimeout(current.connectTimer);
+    if(link===current && !room) current.connectTimer=setTimeout(()=>connectionFailed(current),30000);
+  }
+
   function connection(host, name) {
     link?.close();
     const pc = new RTCPeerConnection({iceServers: [{urls: 'stun:stun.l.google.com:19302'}]});
@@ -159,6 +180,7 @@
     const current = {
       host, name, pc, pending, sequence: 0,
       close() {
+        clearTimeout(current.connectTimer);
         for (const request of pending.values()) request.reject(Error('Connection closed'));
         pending.clear();
         pc.close();
@@ -169,18 +191,14 @@
     };
     link = current;
     pc.onconnectionstatechange = () => {
-      if (link !== current) return;
-      if (pc.connectionState === 'failed') {
-        toast(t('شبکه‌ها اتصال مستقیم رو برقرار نکردند.', 'A direct connection could not be established.'));
-        current.close();
-        if (room) leave();
-      }
+      if (pc.connectionState==='failed') connectionFailed(current);
     };
     return current;
   }
 
   function receiveState(current, state) {
     const before = room;
+    clearTimeout(current.connectTimer);
     room = state;
     for (const entry of before?.messages??[]) if (entry.media && !state.messages.some(item=>item.id===entry.id)) forgetAttachment(entry.id);
     if (!before) {
@@ -361,6 +379,7 @@
           if (link !== current || !$('dialog').open || !form.isConnected) { current.close(); return; }
           if (automaticId) {
             await signal('/invites/'+automaticId+'/answer',post({answer:reply}));
+            waitForConnection(current);
             if (form.isConnected) $('peerError').textContent=t('در حال اتصال به میزبان…','Connecting to your friend…');
             return;
           }
@@ -388,6 +407,7 @@
             try {
               const answer = new FormData(event.currentTarget).get('answer').trim();
               await current.pc.setRemoteDescription({type:'answer',sdp:decode(answer)});
+              waitForConnection(current);
               status.textContent = t('در حال اتصال مستقیم…','Connecting directly…');
               event.submitter.disabled = true;
             } catch {
