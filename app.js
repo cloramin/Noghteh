@@ -19,7 +19,7 @@ const copy={
   'پیوست':'Attachment','عکس':'Photo','ضبط ویس':'Record voice','توقف و ارسال':'Stop and send','در حال ضبط ویس…':'Recording voice…','در حال ارسال فایل…':'Sending attachment…','حداکثر حجم فایل ۵ مگابایت است.':'Attachments must be 5 MB or less.','فرمت فایل پشتیبانی نمی‌شود.':'Unsupported attachment type.','فایل خالی است.':'The file is empty.','برای ضبط ویس دسترسی میکروفون و HTTPS لازم است.':'Recording needs microphone access and HTTPS.','ضبط ویس انجام نشد.':'Could not record voice.',
 
   'ایموجی':'Emoji','ارسال نشد':'Not sent','در حال ارسال':'Sending',
-  'انتخاب نوع بازی و سختی':'Choose game mode and difficulty','کلاسیک':'Classic','کیلر':'Killer','حرفه‌ای':'Expert','استاد':'Master','نهایی':'Extreme','سودوکوی روز':'Daily Sudoku','تاریخ معما':'Puzzle date','در هر ناحیهٔ خط‌چین، عددها تکرار نمی‌شوند و جمعشان باید برابر عدد گوشهٔ ناحیه باشد.':'Digits cannot repeat in a dotted cage and must add up to its corner number.','جمع و اعداد ناحیه‌ها را دوباره بررسی کن.':'Check the cage totals and digits again.',
+  'انتخاب نوع بازی و سختی':'Choose game mode and difficulty','کلاسیک':'Classic','کیلر':'Killer','حرفه‌ای':'Expert','مستر':'Master','غیر ممکن':'Extreme','سودوکوی روز':'Daily Sudoku','تاریخ معما':'Puzzle date','در هر ناحیهٔ خط‌چین، عددها تکرار نمی‌شوند و جمعشان باید برابر عدد گوشهٔ ناحیه باشد.':'Digits cannot repeat in a dotted cage and must add up to its corner number.','جمع و اعداد ناحیه‌ها را دوباره بررسی کن.':'Check the cage totals and digits again.',
 
   'نقطه':'Noghteh','سودوکو':'Sudoku','نقطه، صفحه بازی':'Noghteh, game home','تغییر پوسته':'Toggle theme','تغییر صدا':'Toggle sound','پوسته روشن':'Light theme','پوسته تاریک':'Dark theme','وصل صدا':'Unmute','قطع صدا':'Mute',
   'کد جدول':'Puzzle code','رتبه‌بندی':'Leaderboard','جدول بازی':'Game board','جدول ۹ در ۹':'9 × 9 grid','مکث یا ادامه':'Pause or resume','سختی بازی را انتخاب کن':'Choose a difficulty','سطح سختی':'Difficulty','شروع بازی':'Start game','آسان':'Easy','متوسط':'Medium','سخت':'Hard',
@@ -106,12 +106,12 @@ let solo=started?saved:{started:false,level:saved?.level??'medium',givens:empty,
 let selected=40, notes=false, currentHint=null, toastTimer, flashTimer, lastRoomMove=0;
 let audio, moveQueue=Promise.resolve();
 const launchParams=new URL(location.href).searchParams;
-const inviteId=launchParams.get('room');
-const localRoomUrl='http://localhost:4192/?createRoom=1';
-const localPreview=location.protocol==='file:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const roomServer=document.documentElement.hasAttribute('data-room-server');
+const inviteId=roomServer?launchParams.get('room'):null;
 function fresh(level, challenge=null, mode='classic'){
-  const {givens,solution,cages=[]}=challenge||puzzle(level,mode);
-  solo={started:true,givens,solution,cages,mode,day:challenge?.day,challenge:challenge?.record??null,unranked:Boolean(challenge),level,board:newBoard(givens),history:[],hints:0,resets:0,seconds:0,paused:false,finished:false};
+  const seed=challenge?challenge.seed:crypto.getRandomValues(new Uint32Array(1))[0]%challengeSeedSpace;
+  const {givens,solution,cages=[]}=challenge||replayPuzzle(level,mode,seed);
+  solo={started:true,givens,solution,cages,mode,seed,day:challenge?.day,challenge:challenge?.record??null,unranked:Boolean(challenge),level,board:newBoard(givens),history:[],hints:0,resets:0,seconds:0,paused:false,finished:false};
   selected=givens.indexOf(0);notes=false;tick=Date.now();clearHint();persist();
 }
 const persist=()=>save('solo',solo);
@@ -121,6 +121,8 @@ function setPrefs(){
   const english=prefs.lang==='en';
   document.documentElement.lang=english?'en':'fa';
   document.documentElement.dir=english?'ltr':'rtl';
+  document.title=english?'Noghteh | Sudoku':'نقطه | سودوکو';
+  $('notes').title=tr('برای یادداشت‌گذاری، اسپیس را نگه دار و عدد را بزن.');
   $('lang').textContent=english?'FA':'EN';
   $('lang').setAttribute('aria-label',english?'فارسی':'English');
   document.documentElement.dataset.theme=prefs.theme;
@@ -391,10 +393,6 @@ function roomDialog(id){
      }catch(error){
       const status=$('roomError');
       if(!status)return;
-      if(error.cause==='static-host'&&localPreview&&location.port!=='4192'){
-        location.assign(localRoomUrl);
-        return;
-      }
       status.textContent=error.cause==='static-host'
         ?(prefs.lang==='en'?'This page serves solo play. Open the public address of the Noghteh Node server for rooms.':'این آدرس نسخهٔ تک‌نفره است. برای ساخت اتاق، آدرس عمومی سرور Node نقطه رو باز کن.')
         :tr(error.message);
@@ -438,7 +436,7 @@ function putEmoji(node,emoji){
   const img=document.createElement('img');
   img.className='glossy-emoji';img.alt=emoji;img.draggable=false;
   img.onerror=()=>img.replaceWith(document.createTextNode(emoji));
-  img.src='./'+asset;
+  img.src='./assets/emoji/'+asset;
   node.append(img);
 }
 const emojiSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
@@ -598,6 +596,13 @@ document.addEventListener('pointerdown',event=>{if(!event.target.closest('.messa
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMessageMenu();});
 window.addEventListener('resize',closeMessageMenu);
 $('messages').addEventListener('scroll',closeMessageMenu);
+const chatTime=at=>new Intl.DateTimeFormat(prefs.lang==='en'?'en':'fa',{hour:'2-digit',minute:'2-digit'}).format(new Date(at));
+function updateChatLanguage(){
+  for(const stamp of $('messages').querySelectorAll('time.message-time')) stamp.textContent=chatTime(stamp.dateTime);
+  const empty=$('messages').querySelector('.chat-empty');
+  if(empty)empty.textContent=tr('گفت‌وگو را با یک پیام شروع کن.');
+  closeMessageMenu();
+}
 function updateChat(){
   for(const entry of room.messages){
     if(entry.player===membership.player) outgoingChat.delete(entry.clientId);
@@ -635,7 +640,7 @@ function updateChat(){
     if(m.sentAt){
       const stamp=document.createElement('time');
       stamp.className='message-time';stamp.dateTime=new Date(m.sentAt).toISOString();
-      stamp.textContent=new Intl.DateTimeFormat(prefs.lang==='en'?'en':'fa',{hour:'2-digit',minute:'2-digit'}).format(m.sentAt);
+      stamp.textContent=chatTime(m.sentAt);
       line.append(stamp);
     }
     if(m.sentAt)messageActions(m,m.player===membership.player,line);
@@ -676,11 +681,52 @@ async function leader(){
   }
   form.onchange=paint;paint();
 }
+// Seven base-36 characters carry puzzle type, seed (or date) and target time.
+const challengeSeedSpace=2**20;
+const targetSpace=2**12;
+const firstDailyDate=Date.UTC(2024,0,1);
+const dayMs=86400000;
+function replayPuzzle(level,mode,seed){
+  let state=seed;
+  return puzzle(level,mode,()=>{
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    return state/2**32;
+  });
+}
+function staticChallengeCode(game,record){
+  const modes=[...Object.keys(levels),...Object.keys(killerLevels)];
+  let kind=game.mode==='killer'?Object.keys(levels).length+Object.keys(killerLevels).indexOf(game.level):Object.keys(levels).indexOf(game.level);
+  let seed=game.seed;
+  if(game.day){
+    kind=modes.length;
+    seed=(Date.parse(game.day)-firstDailyDate)/dayMs;
+  }
+  const target=record===null||record===undefined?0:record+1;
+  if(!Number.isInteger(seed)||seed<0||seed>=challengeSeedSpace||!Number.isInteger(target)||target<0||target>=targetSpace||kind<0||kind>modes.length)return null;
+  return ((kind*challengeSeedSpace+seed)*targetSpace+target).toString(36).toUpperCase().padStart(7,'0');
+}
+function readStaticChallenge(text){
+  if(!/^[A-Z0-9]{7}$/i.test(text))return null;
+  const number=parseInt(text,36), target=number%targetSpace;
+  const seed=Math.floor(number/targetSpace)%challengeSeedSpace;
+  const kind=Math.floor(number/(targetSpace*challengeSeedSpace));
+  const classic=Object.keys(levels), killer=Object.keys(killerLevels);
+  const record=target?target-1:null;
+  if(kind===classic.length+killer.length){
+    const day=new Date(firstDailyDate+seed*dayMs).toISOString().slice(0,10);
+    return {...dailyPuzzle(day),day,level:'medium',mode:'classic',record};
+  }
+  const mode=kind<classic.length?'classic':'killer';
+  const level=mode==='classic'?classic[kind]:killer[kind-classic.length];
+  if(!level)return null;
+  return {...replayPuzzle(level,mode,seed),seed,level,mode,record};
+}
 function challengeCode(game, record){
   if(game.mode==='killer')return encodeKillerChallenge(game,record);
   return 'SD1-'+Object.keys(levels).indexOf(game.level)+'-'+(record??'x')+'-'+game.givens.join('');
 }
 function parseChallenge(text){
+  if(/^[A-Z0-9]{7}$/i.test(text))return readStaticChallenge(text);
   if(text.startsWith('SD2-'))return decodeKillerChallenge(text);
   const normalized=text.trim().replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10));
   const match=/^SD1-([0-5])-(x|[0-9]{1,9})-([0-9]{81})$/i.exec(normalized);
@@ -708,9 +754,17 @@ function openChallenge(code=''){
     let value=$('challengeCode').value.trim();
     try{value=new URL(value).searchParams.get('challenge')??value;}catch{}
     if(/^[a-z0-9]{5}$/i.test(value)){
-      errorBox.textContent=prefs.lang==='en'?'Use the full challenge code or link in this version.':'در این نسخه کد کامل چالش یا لینک آن را وارد کن.';
-      errorBox.hidden=false;
-      return;
+      if(!roomServer){
+        errorBox.textContent=prefs.lang==='en'?'Use the full challenge code or link in this version.':'در این نسخه کد کامل چالش یا لینک آن را وارد کن.';
+        errorBox.hidden=false;
+        return;
+      }
+      const button=event.submitter;
+      button.disabled=true;
+      try{value=(await api('/api/challenges/'+value.toUpperCase())).payload;}
+      catch(error){errorBox.textContent=tr(error.message);errorBox.hidden=false;return;}
+      finally{button.disabled=false;}
+      if(!$('dialog').open||$('challengeForm')!==form)return;
     }
     const challenge=parseChallenge(value);
     if(!challenge){
@@ -726,7 +780,8 @@ async function shareChallenge(game,record){
   show('اشتراک چالش','<div id="shortShare" class="invite-sheet"><p role="status">در حال ساخت کد چالش…</p></div>','setup-sheet');
   const panel=$('shortShare');
   try{
-    const code=challengeCode(game,record);
+    const payload=challengeCode(game,record);
+    const code=roomServer?(await api('/api/challenges',{payload})).code:(staticChallengeCode(game,record)??payload);
     if(!$('dialog').open||$('shortShare')!==panel) return;
     const url=new URL(location.href);url.search='';url.searchParams.set('challenge',code);
     panel.innerHTML='<input id="shareCode" class="share-code" readonly dir="ltr" aria-label="کد جدول"><button id="copyChallengeCode" class="button primary">کپی کد</button><button id="copyChallengeLink" class="button secondary">کپی لینک</button>';
@@ -749,7 +804,7 @@ async function shareChallenge(game,record){
     $('copyChallengeLink').hidden=location.protocol==='file:';
     $('copyChallengeLink').onclick=event=>copyValue(event.currentTarget,url.href,'لینک کپی شد');
   }catch(error){
-    panel.firstElementChild.textContent=tr(error.message==='اتاق و چت به سرور بازی نیاز دارند.'?'ساخت یا باز کردن کد کوتاه به سرور بازی نیاز دارد.':error.message);
+    if(panel.isConnected)panel.firstElementChild.textContent=tr(error.message);
   }
 }
 $('importBoard').onclick=()=>openChallenge();
@@ -766,12 +821,12 @@ $('reset').onclick=()=>{
 $('lang').onclick=()=>{
   prefs.lang=prefs.lang==='en'?'fa':'en';
   setPrefs();translate(document.body);clearHint();
+  if(room)updateChatLanguage();
   for(const [i,key] of Array.from($('keys').children).entries()) key.textContent=fa(i+1);
   render();
 };
 $('new').onclick=newDialog;$('leader').onclick=leader;$('room').onclick=()=>{
-  if(location.protocol==='file:'){location.assign(localRoomUrl);return;}
-  roomDialog();
+  if(roomServer)roomDialog();
 };
 $('theme').onclick=()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';setPrefs();};
 $('sound').onclick=()=>{prefs.mute=!prefs.mute;setPrefs();sound('set');};
@@ -969,7 +1024,7 @@ async function fillEmojiPicker(panel,choose){
   tab('art','◉',prefs.lang==='en'?'Emoji pack':'بستهٔ ایموجی');
   search.oninput=renderEmoji;renderEmoji();
   try{
-    allEmoji??=import('./emoji-data.js').catch(error=>{allEmoji=null;throw error;});
+    allEmoji??=import('./assets/emoji/emoji-data.js').catch(error=>{allEmoji=null;throw error;});
     groups=(await allEmoji).emojiGroups;
     Object.keys(groups).forEach((key,i)=>tab(key,emojiGroupIcons[i]??'·',prefs.lang==='en'?key:emojiGroupNames[key]??key));
     renderEmoji();
@@ -1087,7 +1142,7 @@ setInterval(()=>{
 document.addEventListener('visibilitychange',()=>{tick=Date.now();});
 const incomingChallenge=new URL(location.href).searchParams.get('challenge');
 if(incomingChallenge&&!inviteId)openChallenge(incomingChallenge);
-if(!inviteId&&!incomingChallenge&&launchParams.get('createRoom')==='1'){
+if(roomServer&&!inviteId&&!incomingChallenge&&launchParams.get('createRoom')==='1'){
   if(location.protocol!=='file:'){
     const url=new URL(location.href);url.searchParams.delete('createRoom');history.replaceState(null,'',url);
     roomDialog();

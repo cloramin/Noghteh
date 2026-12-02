@@ -248,7 +248,7 @@ dialog::backdrop{background:#08091088;backdrop-filter:blur(5px)}
 #chatPresence{font-size:.71rem;color:var(--muted);margin:2px 0 0}
 #chatPresence.is-online{color:var(--other)}
 .chat #messages{
-  direction:inherit;
+  direction:rtl;
   margin:0;padding:14px 14px 16px;gap:8px;
   min-height:220px;height:clamp(230px,42dvh,380px);
   border-radius:0;background:var(--chat-surface);
@@ -413,3 +413,10 @@ html body>.message-menu.full-emoji-panel{padding:7px;border-radius:13px}
 .tools .actions button[aria-pressed=true]{background:var(--soft)}
 
 .chat .message-content .glossy-emoji{width:1.35em;height:1.35em;vertical-align:-.31em}
+
+/* Keep the board, keypad, palette and chat in the same places in both languages. */
+.layout{direction:rtl}
+:root[lang=en] .tools h2{direction:ltr;text-align:left}
+:root[lang=fa] .tools h2{text-align:right}
+.chat #messages,.chat #chatForm{direction:rtl}
+html:not([data-room-server]) #room{display:none!important}

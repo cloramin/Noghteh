@@ -1,21 +1,59 @@
-# نقطه · Noghteh-Test
+# نقطه · Noghteh
 
-## بازی دونفره
+**سودوکو کلاسیک و کیلر، برای مرورگر گوشی و کامپیوتر**  
+**Classic and Killer Sudoku for desktop and mobile browsers**
 
-در این پوشه با Node.js 20 یا بالاتر اجرا کن:
+[فارسی](#fa) · [English](#en) · [ساختار پروژه](#files)
 
-```sh
-npm start
-```
+<p align="center">
+  <img src="./docs/images/desktop-fa.png" width="72%" alt="سودوکوی نقطه در دسکتاپ با رابط فارسی و تم تیره">
+  <img src="./docs/images/mobile-en.png" width="23%" alt="Noghteh on mobile in English and light mode">
+</p>
 
-[بازی روی همین دستگاه](http://localhost:4192/) باز می‌شود. در صفحه **اتاق دونفره** را بزن، نام و سختی را انتخاب کن و لینک را بفرست. مهمان لینک را باز می‌کند و اسمش را می‌نویسد. لینک برای پیوستن اولین مهمان پنج دقیقه معتبر است. قبل از پیوستن مهمان، باز کردن دوبارهٔ پنجرهٔ لینک دعوت مهلت را تمدید می‌کند.
+<a id="fa"></a>
 
-برای بازی از دو کشور، همین برنامه را روی یک میزبان Node با HTTPS اجرا کن. هر دو نفر بازی را از نشانی عمومی همان میزبان باز می‌کنند. جدول، چت، عکس و ویس از سرور عبور می‌کنند. اگر سرور پشت پراکسی است، برای جریان رویدادهای SSE بافر پاسخ را غیرفعال کن.
+<div dir="rtl">
 
-## GitHub Pages
+## فارسی
 
-می‌توانی `index.html` و فایل‌های استاتیک کنارش را روی Pages منتشر کنی تا بازی تک‌نفره در دسترس باشد. برای ساخت اتاق و ارسال چت، نشانی سرور Node را باز کن.
+در نقطه می‌تونی سودوکوی کلاسیک، کیلر یا معمای روز رو با لمس یا کیبورد حل کنی. بازی تکی در مرورگر ذخیره می‌شه و می‌تونی تم، زبان و صدا رو تنظیم کنی. برای جدول‌های تازه، لینک چالش هفت‌کاراکتری می‌تونی بسازی.
+
+### انتشار در GitHub Pages
+
+1. محتویات بستهٔ Pages رو در ریشهٔ شاخهٔ <code>gh-pages</code> قرار بده.
+2. در مخزن به <strong>Settings → Pages</strong> برو. <strong>Deploy from a branch</strong>، شاخهٔ <code>gh-pages</code> و مسیر <code>/(root)</code> رو انتخاب کن.
+3. بعد از انتشار، لینک بازی توی همون صفحهٔ تنظیمات نمایش داده می‌شه.
+
+نسخهٔ Pages برای بازی تک‌نفره است. اتاق، چت، عکس و ویس در نسخهٔ سرور در دسترس‌اند.
+
+</div>
+
+<a id="en"></a>
 
 ## English
 
-Run `npm start` with Node.js 20 or later and open [the local game](http://localhost:4192/). To play across networks, host the same Node app at a public HTTPS address and start the room from that address. The guest opens your invite and enters a display name within five minutes. The server carries live board updates, chat, images, and voice messages. GitHub Pages serves the solo edition.
+Choose Classic, Killer, or the daily puzzle. Play with a keyboard or touch, use pencil notes and hints, and resume saved progress in your browser. The Pages edition creates seven-character challenge codes for newly generated puzzles.
+
+### Publish to GitHub Pages
+
+1. Put the contents of the Pages package in the root of the `gh-pages` branch.
+2. Open **Settings → Pages**, choose **Deploy from a branch**, then select **gh-pages** and **/(root)**.
+3. Open the public URL shown in the Pages settings when deployment finishes.
+
+Pages hosts solo play. Use the separate Node edition for rooms, text chat, pictures, and voice messages.
+
+<a id="files"></a>
+
+## Project structure · ساختار پروژه
+
+| Path | Purpose |
+| --- | --- |
+| [index.html](index.html) | Game entry point · صفحهٔ اصلی بازی |
+| [app.js](app.js) | Game interface and controls · رابط و کنترل‌ها |
+| [engine.js](engine.js) | Puzzle generation and validation · ساخت و اعتبارسنجی جدول |
+| [assets/emoji/](assets/emoji/) | Emoji images and picker data · تصویر و داده‌های ایموجی |
+| [docs/images/](docs/images/) | Game screenshots · عکس‌های بازی |
+
+### Credits · اعتبار آثار
+
+The supplied PSD emoji pack credits SAEED7 at Farsgraphic. See the [Fluent Emoji license](FLUENT-EMOJI-LICENSE), [Unicode license](UNICODE-LICENSE), and [Vazirmatn license](Vazirmatn-LICENSE).
