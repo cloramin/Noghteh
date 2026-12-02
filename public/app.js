@@ -4,8 +4,7 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
-  'این بازیکن هنوز آنلاین است. برای جابه‌جایی، لینک شخصی ادامه را باز کن.':'This player is still online. Open your personal resume link to switch devices.',
-  'این بازیکن آفلاین است. برای برگشت روی دستگاه دیگر، لینک شخصی ادامه را باز کن.':'This player is offline. Open your personal resume link to return on another device.',
+  'این بازیکن هنوز وصل است یا دارد وصل می‌شود. بعد از قطع اتصال، دوباره امتحان کن.':'This player is still connected or joining. Try again after they disconnect.',
   'ادامه روی دستگاه دیگر':'Continue on another device',
   'این لینک شخصی است و جای تو را در اتاق باز می‌کند. فقط روی دستگاه خودت بازش کن.':'This is your personal room link. Only open it on a device you control.',
   'لینک ادامه معتبر نیست یا اتاق دیگر در دسترس نیست.':'The resume link is invalid or the room is unavailable.',

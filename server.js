@@ -133,7 +133,7 @@ const server=http.createServer(async(req,res)=>{
       let inviteCode;
       do{inviteCode=Array.from({length:7},()=>challengeAlphabet[randomInt(challengeAlphabet.length)]).join('');}while(roomInvites.has(inviteCode));
       const room={id,inviteCode,givens,solution,level,board:newBoard(givens),members:[],listeners:new Set(),history:[],messages:[],started:0,finished:0,touched:Date.now(),hints:0,resets:0,last:null};
-      const member={name,token:token(),cell:-1,last:-1,online:false,connections:0};
+      const member={name,token:token(),cell:-1,last:-1,online:false,connections:0,claimUntil:Date.now()+8000};
       room.members.push(member);rooms.set(id,room);roomInvites.set(inviteCode,id);
       return json(res,{token:member.token,player:0,room:view(room)});
     }
@@ -146,11 +146,18 @@ const server=http.createServer(async(req,res)=>{
       const name=clean((await body(req)).name,30);
       if(!name) return fail(res,'نامت را وارد کن.');
       const existingMember=room.members.find(member=>member.name.normalize('NFKC').toLowerCase()===name.normalize('NFKC').toLowerCase());
-      if(existingMember)return fail(res,existingMember.online
-        ?'این بازیکن هنوز آنلاین است. برای جابه‌جایی، لینک شخصی ادامه را باز کن.'
-        :'این بازیکن آفلاین است. برای برگشت روی دستگاه دیگر، لینک شخصی ادامه را باز کن.',409);
+      if(existingMember){
+        if(existingMember.connections>0||existingMember.claimUntil>Date.now()){
+          return fail(res,'این بازیکن هنوز وصل است یا دارد وصل می‌شود. بعد از قطع اتصال، دوباره امتحان کن.',409);
+        }
+        existingMember.token=token();
+        existingMember.cell=-1;
+        existingMember.claimUntil=Date.now()+8000;
+        room.touched=Date.now();
+        return json(res,{token:existingMember.token,player:room.members.indexOf(existingMember),room:view(room)});
+      }
       if(room.members.length>=2) return fail(res,'این اتاق دو نفر دارد.',409);
-      const member={name,token:token(),cell:-1,last:-1,online:false,connections:0};
+      const member={name,token:token(),cell:-1,last:-1,online:false,connections:0,claimUntil:Date.now()+8000};
       room.members.push(member);room.started=room.touched=Date.now();send(room);
       return json(res,{token:member.token,player:1,room:view(room)});
     }
@@ -161,7 +168,7 @@ const server=http.createServer(async(req,res)=>{
     if(action==='resume'&&req.method==='POST')return json(res,{token:member.token,player,room:view(room)});
     if(action==='events'&&req.method==='GET'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});
-      room.listeners.add(res);member.connections++;member.online=true;send(room);
+      room.listeners.add(res);member.connections++;member.online=true;member.claimUntil=0;send(room);
       const pulse=setInterval(()=>res.write(': pulse\n\n'),15000);
       res.on('close',()=>{clearInterval(pulse);room.listeners.delete(res);member.online=--member.connections>0;room.touched=Date.now();send(room);});
       return;
