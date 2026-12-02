@@ -346,6 +346,8 @@ function enter(id,data,existing=false){
   try{
     sessionStorage.setItem('room-'+id,JSON.stringify(membership));
     sessionStorage.setItem('room-'+inviteCode,JSON.stringify(membership));
+    save('room-'+id,membership);
+    save('room-'+inviteCode,membership);
   }catch{}
   const url=new URL(location.href);url.searchParams.set('room',inviteCode);history.replaceState(null,'',url);
   clearHint();notes=false;selected=room.givens.indexOf(0);lastRoomMove=0;
@@ -397,17 +399,12 @@ function roomDialog(id){
     try{
       const data=await api('/api/rooms'+(id?'/'+encodeURIComponent(id)+'/join':''),{name,level:new FormData(e.currentTarget).get('level')});
       save('name',name);close();enter(data.room.id,data);
-      if(!id) invite(false);
+      if(!id) invite();
     }catch(error){if($('roomError')){$('roomError').textContent=tr(error.message);$('roomError').hidden=false;}}finally{button.disabled=false;}
   };
 }
-async function invite(renew=true){
-  if(renew && !room.started){
-    try{await api('/api/rooms/'+room.id+'/invite',{},membership.token);}
-    catch(error){toast(error.message);return;}
-    if(!room)return;
-  }
-  show('لینک دعوت','<div class="invite-sheet"><p class="sub">هم‌بازی‌ات با این لینک و نام خودش وارد جدول می‌شود.</p><p class="sub">'+(prefs.lang==='en'?'The first guest has five minutes to join.':'نفر اول تا پنج دقیقه فرصت داره وارد اتاق بشه.')+'</p><input readonly id="inviteUrl" dir="ltr" aria-label="لینک دعوت"><button id="copy" class="button primary">'+icon('link')+'<span>کپی لینک</span></button></div>','setup-sheet');
+function invite(){
+  show('لینک دعوت','<div class="invite-sheet"><p class="sub">هم‌بازی‌ات با این لینک و نام خودش وارد جدول می‌شود.</p><input readonly id="inviteUrl" dir="ltr" aria-label="لینک دعوت"><button id="copy" class="button primary">'+icon('link')+'<span>کپی لینک</span></button></div>','setup-sheet');
   const input=$('inviteUrl'), button=$('copy'), link=location.href;
   input.value=link;
   input.onclick=()=>input.select();
@@ -1265,5 +1262,6 @@ if(incomingChallenge&&!inviteId)openChallenge(incomingChallenge);
 if(inviteId){
   let existing;
   try{existing=JSON.parse(sessionStorage.getItem('room-'+inviteId));}catch{}
+  existing??=read('room-'+inviteId,null);
   if(existing) enter(existing.roomId||inviteId,existing,true);else roomDialog(inviteId);
 }

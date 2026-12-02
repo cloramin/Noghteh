@@ -132,19 +132,18 @@ const server=http.createServer(async(req,res)=>{
       const {givens,solution}=puzzle(level), id=token();
       let inviteCode;
       do{inviteCode=Array.from({length:7},()=>challengeAlphabet[randomInt(challengeAlphabet.length)]).join('');}while(roomInvites.has(inviteCode));
-      const room={id,inviteCode,givens,solution,level,board:newBoard(givens),members:[],listeners:new Set(),history:[],messages:[],started:0,finished:0,touched:Date.now(),hints:0,resets:0,last:null,inviteExpires:Date.now()+5*60*1000};
+      const room={id,inviteCode,givens,solution,level,board:newBoard(givens),members:[],listeners:new Set(),history:[],messages:[],started:0,finished:0,touched:Date.now(),hints:0,resets:0,last:null};
       const member={name,token:token(),cell:-1,last:-1,online:false,connections:0};
       room.members.push(member);rooms.set(id,room);roomInvites.set(inviteCode,id);
       return json(res,{token:member.token,player:0,room:view(room)});
     }
-    const match=/^\/api\/rooms\/([a-z0-9-]+)\/(join|events|move|media|invite)$/i.exec(path);
+    const match=/^\/api\/rooms\/([a-z0-9-]+)\/(join|events|move|media)$/i.exec(path);
     if(!match) return fail(res,'مسیر پیدا نشد.',404);
     const room=rooms.get(match[1])||(match[2]==='join'?rooms.get(roomInvites.get(match[1].toUpperCase())):undefined);
     if(!room) return fail(res,'اتاق دیگر در دسترس نیست.',404);
     const action=match[2];
     if(action==='join'&&req.method==='POST'){
       const name=clean((await body(req)).name,30);
-      if(room.inviteExpires<=Date.now())return fail(res,'مهلت پنج‌دقیقه‌ای لینک دعوت تمام شده. از میزبان لینک تازه بگیر.',410);
       if(!name) return fail(res,'نامت را وارد کن.');
       if(room.members.length>=2) return fail(res,'این اتاق دو نفر دارد.',409);
       const member={name,token:token(),cell:-1,last:-1,online:false,connections:0};
@@ -155,9 +154,6 @@ const server=http.createServer(async(req,res)=>{
     const player=room.members.findIndex(m=>m.token===key), member=room.members[player];
     if(!member) return fail(res,'دسترسی به اتاق تأیید نشد.',403);
     room.touched=Date.now();
-    if(action==='invite'&&req.method==='POST'&&player===0&&!room.started){
-      room.inviteExpires=Date.now()+5*60*1000;send(room);return json(res,{ok:true});
-    }
     if(action==='events'&&req.method==='GET'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});
       room.listeners.add(res);member.connections++;member.online=true;send(room);
@@ -239,13 +235,6 @@ const server=http.createServer(async(req,res)=>{
     send(room);return json(res,{ok:true});
   }catch{if(!res.headersSent) fail(res,'درخواست انجام نشد.');else res.end();}
 });
-setInterval(()=>{
-  for(const [id,room] of rooms) if(!room.listeners.size&&Date.now()-room.touched>7200000){
-    for(const entry of room.messages)removeAttachment(entry.id);
-    roomInvites.delete(room.inviteCode);
-    rooms.delete(id);
-  }
-},60000).unref();
 const port=Number(process.env.PORT||4173);
 server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log('http://localhost:'+port));
 
