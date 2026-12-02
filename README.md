@@ -1,59 +1,34 @@
-# نقطه · Noghteh
+# نقطه · Noghteh Server
 
-**سودوکو کلاسیک و کیلر، برای مرورگر گوشی و کامپیوتر**  
-**Classic and Killer Sudoku for desktop and mobile browsers**
-
-[فارسی](#fa) · [English](#en) · [ساختار پروژه](#files)
+**سودوکو تکی و اتاق دونفره با چت زنده**  
+**Solo Sudoku and live two-player rooms**
 
 <p align="center">
-  <img src="./docs/images/desktop-fa.png" width="72%" alt="سودوکوی نقطه در دسکتاپ با رابط فارسی و تم تیره">
-  <img src="./docs/images/mobile-en.png" width="23%" alt="Noghteh on mobile in English and light mode">
+  <img src="./docs/images/desktop-fa.png" width="72%" alt="رابط فارسی بازی نقطه روی دسکتاپ">
+  <img src="./docs/images/mobile-en.png" width="23%" alt="Noghteh on mobile in English">
 </p>
 
-<a id="fa"></a>
+## اجرا
 
-<div dir="rtl">
+در این پوشه با Node.js 20 یا بالاتر اجرا کن:
 
-## فارسی
+```sh
+npm start
+```
 
-در نقطه می‌تونی سودوکوی کلاسیک، کیلر یا معمای روز رو با لمس یا کیبورد حل کنی. بازی تکی در مرورگر ذخیره می‌شه و می‌تونی تم، زبان و صدا رو تنظیم کنی. برای جدول‌های تازه، لینک چالش هفت‌کاراکتری می‌تونی بسازی.
+[بازی روی پورت ۴۱۷۳](http://localhost:4173/) باز می‌شه. میزبان اتاق می‌سازه و لینک رو می‌فرسته. نفر دوم تا پنج دقیقه فرصت داره با نامش وارد بشه. برای بازی از دو شبکه، هر دو نفر باید به نشانی عمومی HTTPS همین سرور دسترسی داشته باشن.
 
-### انتشار در GitHub Pages
+در اتاق می‌تونی هم‌زمان جدول رو حل کنی، پیام بدی، ریپلای و ری‌اکشن بزنی یا عکس و ویس بفرستی. هر پیوست تا ۵ مگابایت است. ضبط ویس در مرورگر به مجوز میکروفون و HTTPS نیاز داره. کد اشتراک چالش در نسخهٔ سرور پنج کاراکتره.
 
-1. محتویات بستهٔ Pages رو در ریشهٔ شاخهٔ <code>gh-pages</code> قرار بده.
-2. در مخزن به <strong>Settings → Pages</strong> برو. <strong>Deploy from a branch</strong>، شاخهٔ <code>gh-pages</code> و مسیر <code>/(root)</code> رو انتخاب کن.
-3. بعد از انتشار، لینک بازی توی همون صفحهٔ تنظیمات نمایش داده می‌شه.
+## Run
 
-نسخهٔ Pages برای بازی تک‌نفره است. اتاق، چت، عکس و ویس در نسخهٔ سرور در دسترس‌اند.
-
-</div>
-
-<a id="en"></a>
-
-## English
-
-Choose Classic, Killer, or the daily puzzle. Play with a keyboard or touch, use pencil notes and hints, and resume saved progress in your browser. The Pages edition creates seven-character challenge codes for newly generated puzzles.
-
-### Publish to GitHub Pages
-
-1. Put the contents of the Pages package in the root of the `gh-pages` branch.
-2. Open **Settings → Pages**, choose **Deploy from a branch**, then select **gh-pages** and **/(root)**.
-3. Open the public URL shown in the Pages settings when deployment finishes.
-
-Pages hosts solo play. Use the separate Node edition for rooms, text chat, pictures, and voice messages.
-
-<a id="files"></a>
-
-## Project structure · ساختار پروژه
+Run `npm start` with Node.js 20 or later and open [the local game](http://localhost:4173/). For remote co-op, serve the same app at a public HTTPS address. A room invite lets the first guest join within five minutes. Room chat supports replies, reactions, image uploads, and voice messages. When using a reverse proxy, disable buffering for the room's Server-Sent Events stream.
 
 | Path | Purpose |
 | --- | --- |
-| [index.html](index.html) | Game entry point · صفحهٔ اصلی بازی |
-| [app.js](app.js) | Game interface and controls · رابط و کنترل‌ها |
-| [engine.js](engine.js) | Puzzle generation and validation · ساخت و اعتبارسنجی جدول |
-| [assets/emoji/](assets/emoji/) | Emoji images and picker data · تصویر و داده‌های ایموجی |
-| [docs/images/](docs/images/) | Game screenshots · عکس‌های بازی |
+| [server.js](server.js) | Rooms, live events, chat, media, and short challenge codes |
+| [public/](public/) | Game interface and puzzle engine |
+| [public/assets/emoji/](public/assets/emoji/) | Emoji images and picker data |
+| [docs/images/](docs/images/) | Desktop and mobile screenshots |
 
-### Credits · اعتبار آثار
-
-The supplied PSD emoji pack credits SAEED7 at Farsgraphic. See the [Fluent Emoji license](FLUENT-EMOJI-LICENSE), [Unicode license](UNICODE-LICENSE), and [Vazirmatn license](Vazirmatn-LICENSE).
+The chat picker includes 29 selected emoji. The artwork comes from the Apple folder of the user-supplied Farsgraphic pack. See the [Fluent Emoji license](FLUENT-EMOJI-LICENSE), [Unicode license](UNICODE-LICENSE), and [Vazirmatn license](Vazirmatn-LICENSE).

@@ -683,7 +683,13 @@ function makeVoicePlayer(message){
   refresh();
   return node;
 }
+function labelEditedMarker(marker){
+  const label=tr('ویرایش شد');
+  marker.title=label;
+  marker.setAttribute('aria-label',label);
+}
 function updateChatLanguage(){
+  for(const marker of $('messages').querySelectorAll('.message-edited')) labelEditedMarker(marker);
   for(const node of $('messages').querySelectorAll('.message-voice')) voicePlayers.get(node)?.refresh();
   for(const stamp of $('messages').querySelectorAll('time.message-time')) stamp.textContent=chatTime(stamp.dateTime);
   const empty=$('messages').querySelector('.chat-empty');
@@ -740,10 +746,19 @@ function updateChat(follow=false){
     }
     line.append(content);
     if(m.sentAt){
-      const stamp=document.createElement('time');
+      const metadata=document.createElement('div'), stamp=document.createElement('time');
+      metadata.className='message-metadata';
       stamp.className='message-time';stamp.dateTime=new Date(m.sentAt).toISOString();
       stamp.textContent=chatTime(m.sentAt);
-      line.append(stamp);
+      if(m.editedAt){
+        const marker=document.createElement('span');
+        marker.className='message-edited';marker.setAttribute('role','img');
+        marker.innerHTML=icon('note');
+        labelEditedMarker(marker);
+        metadata.append(marker);
+      }
+      metadata.append(stamp);
+      line.append(metadata);
     }
     if(m.sentAt)messageActions(m,m.player===membership.player,line);
     if(m.status==='failed'){
