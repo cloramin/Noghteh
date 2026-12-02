@@ -144,5 +144,20 @@ export const chatEmoji = [
     "🔥",
     "apple/1f525.png",
     "fire"
+  ],
+  [
+    "🙏🏻",
+    "apple/1f64f-1f3fb.png",
+    "folded hands: light skin tone"
+  ],
+  [
+    "🤔",
+    "apple/1f914.png",
+    "thinking face"
+  ],
+  [
+    "👀",
+    "apple/1f440.png",
+    "eyes"
   ]
 ];

@@ -1,4 +1,4 @@
-import {chatEmoji} from './assets/emoji/chat-emoji.js';
+import {chatEmoji} from './assets/emoji/chat-emoji.js?v=2';
 import {levels,puzzle,newBoard,change,completed,hint,solve,peers,killerLevels,dailyPuzzle,encodeKillerChallenge,decodeKillerChallenge} from './engine.js?v=4';
 const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
@@ -1185,6 +1185,9 @@ function fitEmojiPanel(panel,anchor){
   panel.style.top=Math.max(8,Math.min(above>=8?above:below,innerHeight-height-8))+'px';
 }
 const emojiAliases={
+  '🙏🏻':'تشکر ممنون خواهش دعا لطفا thanks please pray',
+  '🤔':'فکر تأمل تامل مطمئن thinking hmm',
+  '👀':'چشم نگاه ببین eyes look watching',
   '😂':'اشک خنده joy face with tears',
   '🤣':'خنده قهقهه lol laugh rofl',
   '😍':'چشم‌قلبی عاشق heart eyes',
