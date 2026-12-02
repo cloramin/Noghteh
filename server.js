@@ -1,7 +1,9 @@
 import {chatEmoji} from './public/assets/emoji/chat-emoji.js';
 import http from 'node:http';
 import {randomInt,randomUUID} from 'node:crypto';
-import {appendFileSync,readFileSync} from 'node:fs';
+import {appendFileSync,closeSync,openSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {levels,puzzle,newBoard,change,completed,hint,solve,decodeKillerChallenge} from './public/engine.js';
 
@@ -20,7 +22,21 @@ function addMessage(room,entry){
   if(room.messages.length>100)removeAttachment(room.messages.shift().id);
 }
 const challengeAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const challengeFile=process.env.NOGHTEH_CHALLENGE_FILE||new URL('./challenges.jsonl',import.meta.url);
+function selectChallengeFile(){
+  const configured=process.env.NOGHTEH_CHALLENGE_FILE;
+  const preferred=configured||new URL('./challenges.jsonl',import.meta.url);
+  try{
+    closeSync(openSync(preferred,'a'));
+    return preferred;
+  }catch(error){
+    if(configured||!['EACCES','EPERM','EROFS'].includes(error.code))throw error;
+    const fallback=join(tmpdir(),'noghteh-challenges.jsonl');
+    closeSync(openSync(fallback,'a'));
+    console.warn('Challenge storage: using the temporary directory because the app directory is read-only.');
+    return fallback;
+  }
+}
+const challengeFile=selectChallengeFile();
 const challenges=new Map(), challengeCodes=new Map();
 try{
   for(const line of readFileSync(challengeFile,'utf8').split(/\r?\n/)){
@@ -78,7 +94,12 @@ const server=http.createServer(async(req,res)=>{
       do{
         code=Array.from({length:5},()=>challengeAlphabet[randomInt(challengeAlphabet.length)]).join('');
       }while(challenges.has(code)||!/[A-Z]/.test(code)||!/[2-9]/.test(code));
-      appendFileSync(challengeFile,JSON.stringify({code,payload})+'\n','utf8');
+      try{
+        appendFileSync(challengeFile,JSON.stringify({code,payload})+'\n','utf8');
+      }catch(error){
+        console.error('Challenge storage write failed:',error.code??error.name);
+        return fail(res,'ذخیرهٔ کد چالش روی سرور ممکن نیست.',503);
+      }
       challenges.set(code,payload);
       challengeCodes.set(payload,code);
       return json(res,{code},201);

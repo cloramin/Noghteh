@@ -559,15 +559,21 @@ function openMessageMenu(entry,mine,line,x,y){
   messageMenu.style.left=left+'px';
   messageMenu.style.top=top+'px';
 }
+let pendingMessageTap;
+function cancelMessageTap(){
+  clearTimeout(pendingMessageTap?.timer);
+  pendingMessageTap=null;
+}
 function messageActions(entry,mine,line){
   const interactive=target=>target.closest('button,audio,a,input');
-  let pressTimer, start, lastTap, lastTouchHeart=-Infinity;
-  const cancelPress=()=>{clearTimeout(pressTimer);start=null;};
+  let start, lastTouchHeart=-Infinity;
+  const cancelPress=()=>{start=null;};
   line.tabIndex=0;
   line.oncontextmenu=event=>{
     if(interactive(event.target))return;
     event.preventDefault();
-    cancelPress();
+    if(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents||start)return;
+    cancelMessageTap();
     openMessageMenu(entry,mine,line,event.clientX,event.clientY);
   };
   line.onkeydown=event=>{
@@ -580,10 +586,7 @@ function messageActions(entry,mine,line){
   };
   line.onpointerdown=event=>{
     if(event.pointerType!=='touch'||interactive(event.target))return;
-    start={x:event.clientX,y:event.clientY};
-    pressTimer=setTimeout(()=>{
-      if(start){lastTap=null;openMessageMenu(entry,mine,line,start.x,start.y);cancelPress();}
-    },460);
+    start={x:event.clientX,y:event.clientY,at:performance.now()};
   };
   line.onpointermove=event=>{
     if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)cancelPress();
@@ -594,11 +597,19 @@ function messageActions(entry,mine,line){
     cancelPress();
     if(event.pointerType!=='touch'||!tap||interactive(event.target))return;
     const now=performance.now();
-    if(lastTap&&now-lastTap.at<=320&&Math.hypot(lastTap.x-tap.x,lastTap.y-tap.y)<=24){
-      lastTap=null;
+    if(now-tap.at>=450||Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>10)return;
+    const previous=pendingMessageTap;
+    cancelMessageTap();
+    if(previous?.line===line&&now-previous.at<=300&&Math.hypot(previous.x-tap.x,previous.y-tap.y)<=24){
       lastTouchHeart=now;
       reactTo(entry,'❤️');
-    }else lastTap={...tap,at:now};
+      return;
+    }
+    const timer=setTimeout(()=>{
+      pendingMessageTap=null;
+      if(line.isConnected)openMessageMenu(entry,mine,line,tap.x,tap.y);
+    },300);
+    pendingMessageTap={line,at:now,x:tap.x,y:tap.y,timer};
   };
   line.ondblclick=event=>{
     if(!interactive(event.target)&&!event.sourceCapabilities?.firesTouchEvents&&performance.now()-lastTouchHeart>400)reactTo(entry,'❤️');
@@ -617,10 +628,13 @@ function messageActions(entry,mine,line){
     line.append(reactions);
   }
 }
-document.addEventListener('pointerdown',event=>{if(!event.target.closest('.message-menu'))closeMessageMenu();});
+document.addEventListener('pointerdown',event=>{
+  if(pendingMessageTap&&!pendingMessageTap.line.contains(event.target))cancelMessageTap();
+  if(!event.target.closest('.message-menu'))closeMessageMenu();
+});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMessageMenu();});
 window.addEventListener('resize',closeMessageMenu);
-$('messages').addEventListener('scroll',closeMessageMenu);
+$('messages').addEventListener('scroll',()=>{cancelMessageTap();closeMessageMenu();});
 const chatTime=at=>new Intl.DateTimeFormat(prefs.lang==='en'?'en':'fa',{hour:'2-digit',minute:'2-digit'}).format(new Date(at));
 const voicePlayers=new WeakMap();
 let playingVoice;
