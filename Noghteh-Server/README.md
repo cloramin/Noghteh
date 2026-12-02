@@ -31,4 +31,4 @@ Run `npm start` with Node.js 20 or later and open [the local game](http://localh
 | [public/assets/emoji/](public/assets/emoji/) | Emoji images and picker data |
 | [docs/images/](docs/images/) | Desktop and mobile screenshots |
 
-The chat picker includes 29 selected emoji. Most artwork comes from the Apple folder of the user-supplied Farsgraphic pack. Three of the selections use the existing artwork. See the [Fluent Emoji license](FLUENT-EMOJI-LICENSE), [Unicode license](UNICODE-LICENSE), and [Vazirmatn license](Vazirmatn-LICENSE).
+The chat picker includes 29 selected emoji. The artwork comes from the Apple folder of the user-supplied Farsgraphic pack. See the [Fluent Emoji license](FLUENT-EMOJI-LICENSE), [Unicode license](UNICODE-LICENSE), and [Vazirmatn license](Vazirmatn-LICENSE).

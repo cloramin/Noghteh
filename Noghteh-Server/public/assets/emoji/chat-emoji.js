@@ -1,10 +1,5 @@
-// Curated chat artwork from the supplied Apple pack and three existing illustrations.
+// Curated chat artwork from the supplied Apple pack.
 export const chatEmoji = [
-  [
-    "🥹",
-    "emoji-tears.png",
-    "face holding back tears"
-  ],
   [
     "😂",
     "apple/1f602.png",
@@ -14,11 +9,6 @@ export const chatEmoji = [
     "🤣",
     "apple/1f923.png",
     "rolling on the floor laughing"
-  ],
-  [
-    "🥲",
-    "emoji-smiletear.png",
-    "smiling face with tear"
   ],
   [
     "😍",
@@ -64,11 +54,6 @@ export const chatEmoji = [
     "☹️",
     "apple/2639.png",
     "frowning face"
-  ],
-  [
-    "🥺",
-    "emoji-plead.png",
-    "pleading face"
   ],
   [
     "😭",
@@ -144,5 +129,20 @@ export const chatEmoji = [
     "🤦🏻‍♀️",
     "apple/1f926-1f3fb-200d-2640.png",
     "woman facepalming: light skin tone"
+  ],
+  [
+    "❤️",
+    "apple/2764.png",
+    "red heart"
+  ],
+  [
+    "💔",
+    "apple/1f494.png",
+    "broken heart"
+  ],
+  [
+    "🔥",
+    "apple/1f525.png",
+    "fire"
   ]
 ];

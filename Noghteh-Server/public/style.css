@@ -327,7 +327,7 @@ html body>.message-menu.full-emoji-panel{
   border:1px solid var(--line);background:var(--panel);box-shadow:0 10px 24px #0005;
 }
 body>.message-menu .message-reaction-choices{
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;
   padding:5px;border-radius:100px;
 }
 body>.message-menu .message-reaction-choices button{

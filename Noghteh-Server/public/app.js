@@ -422,7 +422,7 @@ async function invite(renew=true){
 const outgoingChat=new Map();
 let chatSignature;
 let chatContext=null;
-const chatReactions=['👍🏻','🤣','😂','😍','😭','👏🏻'];
+const chatReactions=['❤️','💔','😭','🤣','😍','👍🏻','🔥'];
 const chatEmojiImages=new Map(chatEmoji.map(([emoji,path])=>[emoji.replaceAll('\uFE0F',''),path]));
 function emojiArt(emoji){
   return chatEmojiImages.get(emoji.replaceAll('\uFE0F',''));
@@ -561,7 +561,7 @@ function openMessageMenu(entry,mine,line,x,y){
 }
 function messageActions(entry,mine,line){
   const interactive=target=>target.closest('button,audio,a,input');
-  let pressTimer, start;
+  let pressTimer, start, lastTap, lastTouchHeart=-Infinity;
   const cancelPress=()=>{clearTimeout(pressTimer);start=null;};
   line.tabIndex=0;
   line.oncontextmenu=event=>{
@@ -582,14 +582,27 @@ function messageActions(entry,mine,line){
     if(event.pointerType!=='touch'||interactive(event.target))return;
     start={x:event.clientX,y:event.clientY};
     pressTimer=setTimeout(()=>{
-      if(start){openMessageMenu(entry,mine,line,start.x,start.y);cancelPress();}
+      if(start){lastTap=null;openMessageMenu(entry,mine,line,start.x,start.y);cancelPress();}
     },460);
   };
   line.onpointermove=event=>{
     if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)cancelPress();
   };
-  line.onpointerup=line.onpointercancel=line.onpointerleave=cancelPress;
-  line.ondblclick=event=>{if(!interactive(event.target))reactTo(entry,'👍🏻');};
+  line.onpointercancel=line.onpointerleave=cancelPress;
+  line.onpointerup=event=>{
+    const tap=start;
+    cancelPress();
+    if(event.pointerType!=='touch'||!tap||interactive(event.target))return;
+    const now=performance.now();
+    if(lastTap&&now-lastTap.at<=320&&Math.hypot(lastTap.x-tap.x,lastTap.y-tap.y)<=24){
+      lastTap=null;
+      lastTouchHeart=now;
+      reactTo(entry,'❤️');
+    }else lastTap={...tap,at:now};
+  };
+  line.ondblclick=event=>{
+    if(!interactive(event.target)&&!event.sourceCapabilities?.firesTouchEvents&&performance.now()-lastTouchHeart>400)reactTo(entry,'❤️');
+  };
   const counts=new Map();
   for(const emoji of Object.values(entry.reactions??{})){
     if(emojiArt(emoji))counts.set(emoji,(counts.get(emoji)??0)+1);
