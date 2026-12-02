@@ -4,6 +4,8 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'ادامه با نام ذخیره‌شده':'Continue with saved name',
+  'عضویت ذخیره‌شده در دسترس نیست. نام بازیکن را وارد کن.':'The saved seat is unavailable. Enter the player name to join.',
   'این بازیکن هنوز وصل است یا دارد وصل می‌شود. بعد از قطع اتصال، دوباره امتحان کن.':'This player is still connected or joining. Try again after they disconnect.',
   'ادامه روی دستگاه دیگر':'Continue on another device',
   'این لینک شخصی است و جای تو را در اتاق باز می‌کند. فقط روی دستگاه خودت بازش کن.':'This is your personal room link. Only open it on a device you control.',
@@ -348,7 +350,8 @@ function enter(id,data,existing=false){
   window.addEventListener('beforeunload',warnBeforeLeavingRoom);
   room=data.room||solo;
   const inviteCode=data.room?.inviteCode||data.inviteCode||id;
-  membership={token:data.token,player:data.player,roomId:id,inviteCode};
+  const name=data.room?.players?.[data.player]?.name||data.name||read('name','');
+  membership={token:data.token,player:data.player,roomId:id,inviteCode,name};
   try{
     sessionStorage.setItem('room-'+id,JSON.stringify(membership));
     sessionStorage.setItem('room-'+inviteCode,JSON.stringify(membership));
@@ -399,9 +402,31 @@ function leave(){
   const url=new URL(location.href);url.searchParams.delete('room');history.replaceState(null,'',url);
   $('chat').hidden=true;selected=solo.givens.indexOf(0);clearHint();render();
 }
-function roomDialog(id){
+function roomDialog(id,cached){
   show(id?'ورود به اتاق':'اتاق دونفره','<form id="roomForm"><label class="field-label">نام نمایشی<input id="name" dir="auto" required maxlength="30" autocomplete="nickname" placeholder="نامت را بنویس"></label>'+(!id?'<fieldset class="segments game-levels" aria-label="سطح سختی">'+segments('level',levels,solo.level)+'</fieldset>':'')+'<p class="form-error" id="roomError" role="alert" hidden></p><button class="button primary">'+(id?'ورود به اتاق':'ساخت اتاق')+'</button></form>','setup-sheet');
-  $('name').value=read('name','');
+  $('name').value=cached?.name||read('name','');
+  if(id&&cached?.token){
+    const button=document.createElement('button');
+    button.type='button';button.className='button secondary';
+    const name=cached.name||read('name','');
+    button.textContent=tr('ادامه با نام ذخیره‌شده')+(name?' · '+name:'');
+    const form=$('roomForm');
+    form.append(button);
+    button.onclick=async()=>{
+      const errorBox=$('roomError');
+      button.disabled=true;errorBox.hidden=true;
+      try{
+        const data=await api('/api/rooms/'+encodeURIComponent(id)+'/resume',{},cached.token);
+        if(!form.isConnected)return;
+        close();enter(data.room.id,data);
+      }catch{
+        if(!form.isConnected)return;
+        button.remove();
+        errorBox.textContent=tr('عضویت ذخیره‌شده در دسترس نیست. نام بازیکن را وارد کن.');
+        errorBox.hidden=false;$('name').focus();
+      }finally{button.disabled=false;}
+    };
+  }
   $('roomForm').onsubmit=async e=>{
     e.preventDefault();const button=e.submitter;button.disabled=true;$('roomError').hidden=true;
     const name=$('name').value.trim();
@@ -1314,5 +1339,5 @@ if(inviteId&&transferKey){
   let existing;
   try{existing=JSON.parse(sessionStorage.getItem('room-'+inviteId));}catch{}
   existing??=read('room-'+inviteId,null);
-  if(existing) enter(existing.roomId||inviteId,existing,true);else roomDialog(inviteId);
+  roomDialog(inviteId,existing);
 }
