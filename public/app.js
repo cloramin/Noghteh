@@ -390,6 +390,7 @@ function leave(){
   window.removeEventListener('beforeunload',warnBeforeLeavingRoom);
   outgoingChat.clear();
   dismissChatNotice();
+  closeEmojiSuggestions();
   setChatContext(null);
   closeMessageMenu();
   setAttachMenu(false);
@@ -1183,6 +1184,106 @@ function fitEmojiPanel(panel,anchor){
   panel.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
   panel.style.top=Math.max(8,Math.min(above>=8?above:below,innerHeight-height-8))+'px';
 }
+const emojiAliases={
+  '😂':'اشک خنده joy face with tears',
+  '🤣':'خنده قهقهه lol laugh rofl',
+  '😍':'چشم‌قلبی عاشق heart eyes',
+  '🧐':'تک‌چشم ذره‌بین monocle',
+  '🤓':'خرخون عینک nerd',
+  '😎':'خفن عینک آفتابی cool',
+  '😏':'پوزخند smirk',
+  '😒':'بی‌حوصله unamused',
+  '😞':'ناامید disappointed',
+  '😔':'غمگین ناراحت sad',
+  '☹️':'اخم ناراحت frown',
+  '😭':'گریه اشک cry sob',
+  '😤':'حرص بخار steam',
+  '🤬':'فحش عصبانی swear angry',
+  '👏🏻':'دست‌زدن تشویق clap',
+  '🤝':'دست‌دادن توافق handshake',
+  '👍🏻':'لایک تایید like thumbs up',
+  '👎🏻':'دیسلایک مخالف dislike thumbs down',
+  '👊🏻':'مشت fist',
+  '👆🏻':'بالا اشاره up',
+  '👇🏻':'پایین اشاره down',
+  '👋🏻':'سلام خداحافظ wave',
+  '💪🏻':'بازو قوی muscle',
+  '💋':'بوس لب kiss',
+  '🤦🏻‍♂️':'دست روی صورت دست به پیشانی facepalm palm',
+  '🤦🏻‍♀️':'دست روی صورت دست به پیشانی facepalm palm',
+  '❤️':'قلب عشق heart love',
+  '💔':'قلب‌شکسته broken heart',
+  '🔥':'آتش اتیش fire flame'
+};
+const normalizeEmojiQuery=value=>value.toLowerCase().replace(/[-_‌]/g,' ').replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
+const chatInput=$('chatInput');
+const emojiSuggestions=$('emojiSuggestions');
+let emojiMatch, suggestionIndex=0;
+function closeEmojiSuggestions(){
+  emojiMatch=null;emojiSuggestions.hidden=true;
+  chatInput.setAttribute('aria-expanded','false');
+  chatInput.removeAttribute('aria-activedescendant');
+}
+function highlightEmojiSuggestion(index){
+  suggestionIndex=index;
+  for(const [i,option] of [...emojiSuggestions.children].entries())option.setAttribute('aria-selected',String(i===index));
+  chatInput.setAttribute('aria-activedescendant',emojiSuggestions.children[index].id);
+}
+function applyEmojiSuggestion(emoji){
+  if(!emojiMatch)return;
+  const {start,end}=emojiMatch;
+  if(chatInput.value.length-(end-start)+emoji.length>chatInput.maxLength)return;
+  chatInput.setRangeText(emoji,start,end,'end');
+  closeEmojiSuggestions();
+  chatInput.focus();
+}
+function updateEmojiSuggestions(){
+  const end=chatInput.selectionStart;
+  const token=chatInput.value.slice(0,end).match(/(?:^|\s):([\p{L}\p{M}_‌-]*)$/u);
+  if(!token||chatInput.disabled||end!==chatInput.selectionEnd){closeEmojiSuggestions();return;}
+  const query=normalizeEmojiQuery(token[1]);
+  const rows=chatEmoji.map(([emoji,,name])=>{
+    const alias=emojiAliases[emoji]||'';
+    const words=normalizeEmojiQuery(alias+' '+name).split(/\s+/);
+    const rank=query?(words[0]?.startsWith(query)?0:words.some(word=>word.startsWith(query))?1:2):0;
+    return {emoji,name,label:prefs.lang==='en'?name:alias.split(' ').find(word=>/[آ-ی]/.test(word))||name,rank};
+  }).filter(row=>row.rank<2).sort((a,b)=>a.rank-b.rank).slice(0,5);
+  if(!rows.length){closeEmojiSuggestions();return;}
+  emojiMatch={start:end-token[1].length-1,end,rows};
+  emojiSuggestions.replaceChildren(...rows.map(({emoji,label},index)=>{
+    const option=document.createElement('button');
+    option.className='emoji-suggestion';
+    option.id='emoji-option-'+index;
+    option.type='button';option.tabIndex=-1;option.setAttribute('role','option');
+    putEmoji(option,emoji);
+    const caption=document.createElement('bdi');caption.textContent=label;option.append(caption);
+    option.onpointerdown=event=>event.preventDefault();
+    option.onclick=()=>applyEmojiSuggestion(emoji);
+    return option;
+  }));
+  emojiSuggestions.hidden=false;
+  chatInput.setAttribute('aria-expanded','true');
+  highlightEmojiSuggestion(0);
+  fitEmojiPanel(emojiSuggestions,chatInput);
+}
+chatInput.addEventListener('input',event=>{if(!event.isComposing)updateEmojiSuggestions();});
+chatInput.addEventListener('compositionend',updateEmojiSuggestions);
+chatInput.addEventListener('blur',closeEmojiSuggestions);
+chatInput.addEventListener('keydown',event=>{
+  if(!emojiMatch||event.isComposing)return;
+  if(event.key==='Escape'){
+    event.preventDefault();event.stopPropagation();closeEmojiSuggestions();
+  }else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault();
+    const length=emojiMatch.rows.length;
+    highlightEmojiSuggestion((suggestionIndex+(event.key==='ArrowDown'?1:-1)+length)%length);
+  }else if(event.key==='Enter'||event.key==='Tab'&&!event.shiftKey){
+    event.preventDefault();
+    applyEmojiSuggestion(emojiMatch.rows[suggestionIndex].emoji);
+  }else if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key))closeEmojiSuggestions();
+});
+window.addEventListener('resize',()=>fitEmojiPanel(emojiSuggestions,chatInput));
+window.addEventListener('scroll',()=>fitEmojiPanel(emojiSuggestions,chatInput),{passive:true});
 function fillEmojiPicker(panel,choose){
   const grid=document.createElement('div'), filters=document.createElement('div');
   const search=document.createElement('input');
@@ -1190,16 +1291,10 @@ function fillEmojiPicker(panel,choose){
   search.setAttribute('aria-label',tr('جست‌وجوی ایموجی'));search.autocomplete='off';
   grid.className='emoji-grid';filters.className='emoji-filters';filters.append(search);
   panel.classList.add('full-emoji-panel');panel.replaceChildren(filters,grid);
-  const normalize=value=>value.toLowerCase().replace(/[-_‌]/g,' ').replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
-  const aliases={
-    '🤦🏻‍♂️':'facepalm face palm palm forehead hand on head دست روی صورت دست به پیشانی',
-    '🤦🏻‍♀️':'facepalm face palm palm forehead hand on head دست روی صورت دست به پیشانی',
-    '😭':'cry sad گریه اشک','🤣':'lol laugh خنده','👍🏻':'like thumbs up لایک'
-  };
   function renderEmoji(){
-    const query=normalize(search.value);
+    const query=normalizeEmojiQuery(search.value);
     const matches=query?chatEmoji.filter(([emoji,,name])=>{
-      const searchable=normalize(name+' '+(aliases[emoji]??''));
+      const searchable=normalizeEmojiQuery(name+' '+(emojiAliases[emoji]??''));
       return emoji.includes(query)||query.split(/\s+/).every(word=>searchable.includes(word));
     }):chatEmoji;
     const fragment=document.createDocumentFragment();
@@ -1224,7 +1319,7 @@ function insertChatEmoji(emoji){
   const start=input.selectionStart??input.value.length;
   const end=input.selectionEnd??start;
   if(input.value.length-end+start+emoji.length<=input.maxLength)input.setRangeText(emoji,start,end,'end');
-  setEmojiPicker(false);input.focus();
+  setEmojiPicker(false);closeEmojiSuggestions();input.focus();
 }
 $('emojiToggle').onclick=()=>{
   setAttachMenu(false);
@@ -1241,6 +1336,7 @@ window.addEventListener('resize',()=>fitEmojiPanel($('emojiPicker'),$('emojiTogg
 window.addEventListener('scroll',()=>fitEmojiPanel($('emojiPicker'),$('emojiToggle')),{passive:true});
 $('chatForm').onsubmit=async event=>{
   event.preventDefault();
+  closeEmojiSuggestions();
   const input=$('chatInput'), message=input.value.trim();
   if(!message||!connected||!room||outgoingChat.size>=100)return;
   const context=chatContext;

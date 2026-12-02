@@ -463,3 +463,9 @@ html[dir=rtl] .full-emoji-panel .emoji-filters input:placeholder-shown{direction
 .chat-notice-close{display:grid;place-items:center;flex:0 0 30px;height:30px;border:0;border-radius:9px;background:transparent;color:var(--muted)}
 @keyframes chat-notice-in{from{opacity:0;transform:translateY(7px)}}
 @media(prefers-reduced-motion:reduce){.chat-notice{animation:none}}
+
+.emoji-suggestions{position:fixed;z-index:24;display:grid;gap:2px;width:min(240px,calc(100vw - 16px));padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 10px 24px #0005}
+.emoji-suggestion{display:flex;align-items:center;gap:9px;min-height:36px;padding:4px 8px;border:0;border-radius:8px;background:transparent;text-align:start;font-size:.81rem}
+.emoji-suggestion:hover,.emoji-suggestion[aria-selected=true]{background:var(--soft)}
+.emoji-suggestion img{width:24px;height:24px}
+.emoji-suggestion bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
