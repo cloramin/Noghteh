@@ -1,4 +1,4 @@
-import {chatEmoji} from './assets/emoji/chat-emoji.js?v=2';
+import {chatEmoji} from './assets/emoji/chat-emoji.js?v=3';
 import {levels,puzzle,newBoard,change,completed,hint,solve,peers,killerLevels,dailyPuzzle,encodeKillerChallenge,decodeKillerChallenge} from './engine.js?v=4';
 const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};

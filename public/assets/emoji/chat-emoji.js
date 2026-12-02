@@ -71,6 +71,31 @@ export const chatEmoji = [
     "face with symbols on mouth"
   ],
   [
+    "🤔",
+    "apple/1f914.png",
+    "thinking face"
+  ],
+  [
+    "❤️",
+    "apple/2764.png",
+    "red heart"
+  ],
+  [
+    "💔",
+    "apple/1f494.png",
+    "broken heart"
+  ],
+  [
+    "👀",
+    "apple/1f440.png",
+    "eyes"
+  ],
+  [
+    "🔥",
+    "apple/1f525.png",
+    "fire"
+  ],
+  [
     "👏🏻",
     "apple/1f44f-1f3fb.png",
     "clapping hands: light skin tone"
@@ -116,11 +141,6 @@ export const chatEmoji = [
     "flexed biceps: light skin tone"
   ],
   [
-    "💋",
-    "apple/1f48b.png",
-    "kiss mark"
-  ],
-  [
     "🤦🏻‍♂️",
     "apple/1f926-1f3fb-200d-2642.png",
     "man facepalming: light skin tone"
@@ -131,33 +151,13 @@ export const chatEmoji = [
     "woman facepalming: light skin tone"
   ],
   [
-    "❤️",
-    "apple/2764.png",
-    "red heart"
-  ],
-  [
-    "💔",
-    "apple/1f494.png",
-    "broken heart"
-  ],
-  [
-    "🔥",
-    "apple/1f525.png",
-    "fire"
-  ],
-  [
     "🙏🏻",
     "apple/1f64f-1f3fb.png",
     "folded hands: light skin tone"
   ],
   [
-    "🤔",
-    "apple/1f914.png",
-    "thinking face"
-  ],
-  [
-    "👀",
-    "apple/1f440.png",
-    "eyes"
+    "💋",
+    "apple/1f48b.png",
+    "kiss mark"
   ]
 ];
