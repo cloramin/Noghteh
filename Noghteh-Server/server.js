@@ -160,8 +160,14 @@ const server=http.createServer(async(req,res)=>{
       const id=token();
       attachments.set(id,{type,data:Buffer.concat(parts,length)});
       attachmentBytes+=length;
-      const replyTo=new URL(req.url,'http://localhost').searchParams.get('replyTo');
-      addMessage(room,{id,name:member.name,player,media:type.split('/')[0],replyTo:room.messages.find(entry=>entry.id===replyTo)?.id});
+      const params=new URL(req.url,'http://localhost').searchParams;
+      const replyTo=params.get('replyTo'), media=type.split('/')[0];
+      const duration=Number(params.get('duration')), waveform=params.get('waveform');
+      addMessage(room,{
+        id,name:member.name,player,media,bytes:length,replyTo:room.messages.find(entry=>entry.id===replyTo)?.id,
+        ...(media==='audio'&&duration>0&&duration<=3600?{duration}:{}),
+        ...(media==='audio'&&/^[a-z0-9]{40}$/.test(waveform??'')?{waveform}:{})
+      });
       send(room);
       return json(res,{ok:true});
     }

@@ -417,3 +417,21 @@ html body>.message-menu.full-emoji-panel{padding:7px;border-radius:13px}
 .layout,.chat #messages,.chat #chatForm{direction:rtl}
 :root[lang=en] .tools h2{direction:ltr;text-align:left}
 :root[lang=fa] .tools h2{text-align:right}
+
+.chat .voice-message{width:min(300px,92%);max-width:92%}
+.message-voice{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:10px;width:100%;padding-block:3px}
+.message-voice .voice-play{display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--on)}
+.message-voice .voice-play .symbol{width:21px;height:21px}
+.message-voice .voice-play .symbol path[d="m8 5 11 7-11 7z"]{fill:currentColor}
+.voice-player-body{min-width:0}
+.voice-wave{position:relative;display:grid;grid-template-columns:repeat(40,minmax(0,1fr));align-items:center;gap:clamp(1px,.35vw,2px);height:26px;margin-block-end:3px;color:var(--muted)}
+.voice-wave i{display:block;width:100%;height:calc(var(--peak)*100%);min-height:2px;border-radius:5px;background:currentColor;opacity:.63;pointer-events:none}
+.voice-wave i.played{color:var(--accent);opacity:1}
+.voice-wave input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.voice-wave:focus-within{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.voice-player-summary{display:block;color:var(--muted);font-size:.67rem;line-height:1.35;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat .voice-message .message-time{margin-top:3px}
+
+.message button.message-quote{display:block;width:100%;border:0;border-inline-start:2px solid var(--accent);text-align:start}
+.message button.message-quote:hover,.message button.message-quote:focus-visible{background:var(--soft)}
+.chat .message.message-jump-target{outline:2px solid var(--accent);outline-offset:2px}

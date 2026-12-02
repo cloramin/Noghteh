@@ -4,6 +4,11 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'رفتن به پیام اصلی':'Jump to original message',
+  'پخش ویس':'Play voice message',
+  'مکث ویس':'Pause voice message',
+  'موقعیت پخش ویس':'Voice playback position',
+  'پخش ویس انجام نشد.':'Could not play the voice message.',
   'کپی نشد. لینک را دستی کپی کن.':'Copy failed. Copy the link manually.',
   'دستهٔ ایموجی':'Emoji category',
   'همهٔ ایموجی‌ها':'All emoji','جست‌وجوی ایموجی':'Search emoji','پرکاربرد':'Favorites','ذخیرهٔ عکس':'Save photo','ذخیرهٔ ویس':'Save voice message','فهرست ایموجی بارگیری نشد.':'Could not load the emoji list.',
@@ -369,6 +374,8 @@ function leave(){
   setAttachMenu(false);
   $('mediaStatus').hidden=true;
   discardVoice();
+  playingVoice?.pause();
+  playingVoice=null;
   setEmojiPicker(false);
   stream?.close();stream=null;room=null;tick=Date.now();membership=null;connected=false;notes=false;
   const url=new URL(location.href);url.searchParams.delete('room');history.replaceState(null,'',url);
@@ -441,6 +448,18 @@ function renderMessageText(node,text){
 function previewMessage(message){
   if(!message)return tr('پیام در دسترس نیست.');
   return message.media?tr(message.media==='image'?'عکس':'ویس'):message.text;
+}
+function jumpToMessage(id){
+  const messages=$('messages');
+  const target=[...messages.children].find(line=>line.dataset.id===id);
+  if(!target){toast(tr('پیام در دسترس نیست.'));return;}
+  const viewport=messages.getBoundingClientRect(), row=target.getBoundingClientRect();
+  const top=messages.scrollTop+row.top-viewport.top-(messages.clientHeight-row.height)/2;
+  for(const highlighted of messages.querySelectorAll('.message-jump-target'))highlighted.classList.remove('message-jump-target');
+  target.classList.add('message-jump-target');
+  target.focus({preventScroll:true});
+  messages.scrollTo({top,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  setTimeout(()=>target.classList.remove('message-jump-target'),1500);
 }
 function setChatContext(mode,message){
   chatContext=mode?{mode,id:message.id}:null;
@@ -537,7 +556,7 @@ function openMessageMenu(entry,mine,line,x,y){
   messageMenu.style.top=top+'px';
 }
 function messageActions(entry,mine,line){
-  const interactive=target=>target.closest('button,audio,a');
+  const interactive=target=>target.closest('button,audio,a,input');
   let pressTimer, start;
   const cancelPress=()=>{clearTimeout(pressTimer);start=null;};
   line.tabIndex=0;
@@ -584,13 +603,78 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMessage
 window.addEventListener('resize',closeMessageMenu);
 $('messages').addEventListener('scroll',closeMessageMenu);
 const chatTime=at=>new Intl.DateTimeFormat(prefs.lang==='en'?'en':'fa',{hour:'2-digit',minute:'2-digit'}).format(new Date(at));
+const voicePlayers=new WeakMap();
+let playingVoice;
+const voiceBarCount=40;
+const voiceTime=(seconds)=>time(Math.floor(Math.max(0,seconds)));
+function voiceSize(bytes){
+  if(!Number.isFinite(bytes)||bytes<=0)return '';
+  const large=bytes>=1024*1024;
+  return new Intl.NumberFormat(prefs.lang==='en'?'en':'fa',{maximumFractionDigits:1}).format(bytes/(large?1024*1024:1024))+' '+(large?'MB':'KB');
+}
+function makeVoicePlayer(message){
+  const node=document.createElement('div'), audio=document.createElement('audio');
+  const button=document.createElement('button'), body=document.createElement('div');
+  const wave=document.createElement('div'), seek=document.createElement('input'), summary=document.createElement('span');
+  node.className='message-voice';node.dir='ltr';
+  audio.hidden=true;audio.preload=message.duration?'none':'metadata';
+  audio.src='/api/chat-media/'+encodeURIComponent(message.id);
+  button.type='button';button.className='voice-play';
+  body.className='voice-player-body';wave.className='voice-wave';
+  seek.type='range';seek.min='0';seek.step='0.1';seek.value='0';seek.disabled=true;
+  summary.className='voice-player-summary';
+  const bars=Array.from({length:voiceBarCount},(_,index)=>{
+    const bar=document.createElement('i');
+    const peak=message.waveform?parseInt(message.waveform[index],36)/35:0.22+((index*17+index*index*3)%23)/42;
+    bar.style.setProperty('--peak',String(0.16+.84*peak));
+    bar.setAttribute('aria-hidden','true');
+    return bar;
+  });
+  wave.append(...bars,seek);body.append(wave,summary);node.append(button,body,audio);
+  let duration=message.duration||0;
+  function refresh(){
+    if(Number.isFinite(audio.duration)&&audio.duration>0)duration=audio.duration;
+    const current=audio.currentTime;
+    seek.disabled=duration<=0;seek.max=String(duration);seek.value=String(current);
+    seek.setAttribute('aria-label',tr('موقعیت پخش ویس'));
+    seek.setAttribute('aria-valuetext',voiceTime(current));
+    const label=tr(audio.paused?'پخش ویس':'مکث ویس');
+    button.setAttribute('aria-label',label);button.title=label;
+    button.innerHTML=icon(audio.paused?'play':'pause');
+    const progress=duration?current/duration:0;
+    for(const [index,bar] of bars.entries())bar.classList.toggle('played',progress>(index+.5)/bars.length);
+    summary.textContent=[
+      current>0&&!audio.ended?voiceTime(current)+' / '+(duration?voiceTime(duration):'–:––'):duration?voiceTime(duration):'–:––',
+      voiceSize(message.bytes)
+    ].filter(Boolean).join(' · ');
+  }
+  for(const event of ['play','pause','ended','timeupdate','durationchange','loadedmetadata']) audio.addEventListener(event,refresh);
+  seek.oninput=()=>{
+    if(audio.readyState>0)audio.currentTime=Number(seek.value);
+  };
+  button.onclick=async()=>{
+    if(!audio.paused){audio.pause();return;}
+    if(playingVoice&&playingVoice!==audio)playingVoice.pause();
+    try{
+      playingVoice=audio;
+      await audio.play();
+    }catch(error){if(error.name!=='AbortError')toast(tr('پخش ویس انجام نشد.'));}
+  };
+  voicePlayers.set(node,{audio,refresh});
+  refresh();
+  return node;
+}
 function updateChatLanguage(){
+  for(const node of $('messages').querySelectorAll('.message-voice')) voicePlayers.get(node)?.refresh();
   for(const stamp of $('messages').querySelectorAll('time.message-time')) stamp.textContent=chatTime(stamp.dateTime);
   const empty=$('messages').querySelector('.chat-empty');
   if(empty)empty.textContent=tr('گفت‌وگو را با یک پیام شروع کن.');
   closeMessageMenu();
 }
-function updateChat(){
+function updateChat(follow=false){
+  const messages=$('messages');
+  const lastScroll=messages.scrollTop;
+  const nearBottom=messages.scrollHeight-messages.clientHeight-lastScroll<32;
   for(const entry of room.messages){
     if(entry.player===membership.player) outgoingChat.delete(entry.clientId);
   }
@@ -602,6 +686,7 @@ function updateChat(){
     const emptyState=document.createElement('p');emptyState.className='chat-empty sub';emptyState.textContent=tr('گفت‌وگو را با یک پیام شروع کن.');
     $('messages').replaceChildren(emptyState);return;
   }
+  const existingVoices=new Map([...$('messages').querySelectorAll('.message-voice')].map(node=>[node.closest('.message').dataset.id,node]));
   $('messages').replaceChildren(...visible.map((m,index)=>{
     const line=document.createElement('div'), label=document.createElement('b'), content=document.createElement('div');
     line.dataset.id=m.id;
@@ -610,17 +695,28 @@ function updateChat(){
     label.hidden=grouped||m.player===membership.player;
     content.className='message-content';
     label.dir=content.dir='auto';label.textContent=m.name;
-    if(m.media){
-      const attachment=document.createElement(m.media==='image'?'img':'audio');
+    if(m.media==='audio'){
+      line.classList.add('voice-message');
+      const player=existingVoices.get(m.id)??makeVoicePlayer(m);
+      existingVoices.delete(m.id);
+      content.append(player);
+    }else if(m.media==='image'){
+      const attachment=document.createElement('img');
       attachment.src='/api/chat-media/'+encodeURIComponent(m.id);
-      if(m.media==='image'){attachment.alt=tr('عکس');attachment.loading='lazy';}
-      else{attachment.controls=true;attachment.preload='none';}
+      attachment.alt=tr('عکس');attachment.loading='lazy';
       content.append(attachment);
     }else renderMessageText(content,m.text);
     line.append(label);
     if(m.replyTo){
-      const quote=document.createElement('blockquote');quote.className='message-quote';
-      quote.textContent=previewMessage(room.messages.find(entry=>entry.id===m.replyTo));
+      const original=room.messages.find(entry=>entry.id===m.replyTo);
+      const quote=document.createElement(original?'button':'blockquote');
+      quote.className='message-quote';quote.dir='auto';quote.textContent=previewMessage(original);
+      if(original){
+        quote.type='button';
+        quote.title=tr('رفتن به پیام اصلی');
+        quote.setAttribute('aria-label',quote.title+' · '+quote.textContent);
+        quote.onclick=()=>jumpToMessage(original.id);
+      }
       line.append(quote);
     }
     line.append(content);
@@ -638,7 +734,8 @@ function updateChat(){
     }
     return line;
   }));
-  $('messages').scrollTop=$('messages').scrollHeight;
+  for(const player of existingVoices.values())voicePlayers.get(player)?.audio.pause();
+  messages.scrollTop=follow||nearBottom?messages.scrollHeight:lastScroll;
 }
 async function leader(){
   show('رتبه‌بندی','<form id="scoreFilters"><fieldset class="segments" aria-label="نوع بازی">'+segments('mode',{solo:'تک‌نفره',killer:'کیلر',room:'دونفره'},room?'room':active().mode==='killer'?'killer':'solo')+'</fieldset><fieldset class="segments quiet game-levels" aria-label="سطح سختی">'+segments('level',levels,active().level)+'</fieldset></form><div class="score-content"><ol id="scores" class="scores"></ol><div id="scoreEmpty" class="score-empty" role="status" hidden><div class="score-icon">'+icon('trophy')+'</div><strong id="scoreEmptyTitle"></strong><p id="scoreEmptyText" class="sub"></p></div></div><p class="score-rule sub">اول راهنمای کمتر، بعد زمان کوتاه‌تر</p>','leader-sheet');
@@ -806,7 +903,7 @@ $('hint').onclick=async()=>{
 $('reveal').onclick=()=>{
   if(currentHint?.n&&selected===currentHint.i&&active().board.values.join('')===currentHint.board) edit(currentHint.n,true);
 };
-let voiceRecorder=null, askingMic=false, voiceDraft=null, voiceUrl=null, voiceTick=null;
+let voiceRecorder=null, askingMic=false, voiceDraft=null, voiceUrl=null, voiceTick=null, voiceDraftDuration=0;
 function discardVoice(){
   if(voiceRecorder?.state==='recording'){
     voiceRecorder.discarded=true;
@@ -829,7 +926,7 @@ $('voiceSend').onclick=async()=>{
   const draft=voiceDraft, button=$('voiceSend');
   if(!draft||button.disabled)return;
   button.disabled=true;
-  try{if(await sendAttachment(draft)&&voiceDraft===draft)discardVoice();}
+  try{if(await sendAttachment(draft,voiceDraftDuration)&&voiceDraft===draft)discardVoice();}
   finally{button.disabled=false;}
 };
 
@@ -841,14 +938,43 @@ function mediaStatus(message=''){
   $('mediaStatus').textContent=tr(message);
   $('mediaStatus').hidden=!message;
 }
-async function sendAttachment(file){
+async function measureVoice(file){
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(!Context)return null;
+  let decoder;
+  try{
+    decoder=new Context();
+    const buffer=await decoder.decodeAudioData(await file.arrayBuffer());
+    const samples=buffer.getChannelData(0);
+    const peaks=Array.from({length:voiceBarCount},(_,index)=>{
+      const start=Math.floor(samples.length*index/voiceBarCount);
+      const end=Math.floor(samples.length*(index+1)/voiceBarCount);
+      let peak=0;
+      for(let i=start;i<end;i+=Math.max(1,Math.floor((end-start)/200)))peak=Math.max(peak,Math.abs(samples[i]));
+      return peak;
+    });
+    const maximum=Math.max(.001,...peaks);
+    return {duration:buffer.duration,waveform:peaks.map(peak=>Math.round(Math.sqrt(peak/maximum)*35).toString(36)).join('')};
+  }catch{return null;}
+  finally{decoder?.close().catch(()=>{});}
+}
+async function sendAttachment(file,voiceDuration=0){
   if(!connected||!room||!file.size)return false;
   if(file.size>5*1024*1024){toast('حداکثر حجم فایل ۵ مگابایت است.');return false;}
   const current=membership, id=room.id;
   mediaStatus('در حال ارسال فایل…');
   try{
     const reply=chatContext?.mode==='reply'?chatContext.id:null;
-    const res=await fetch('/api/rooms/'+id+'/media'+(reply?'?replyTo='+encodeURIComponent(reply):''),{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
+    const params=new URLSearchParams();
+    if(reply)params.set('replyTo',reply);
+    if(file.type.startsWith('audio/')){
+      const measured=await measureVoice(file);
+      if(membership!==current)return false;
+      const duration=measured?.duration||voiceDuration;
+      if(duration>0)params.set('duration',duration.toFixed(2));
+      if(measured)params.set('waveform',measured.waveform);
+    }
+    const res=await fetch('/api/rooms/'+id+'/media?'+params,{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
     if(!res.ok){
       const reply=await res.json();
       throw Error(reply.error);
@@ -890,6 +1016,7 @@ $('voicePick').onclick=async()=>{
       $('voiceRecording').hidden=true;
       if(membership!==current||recorder.discarded||!parts.length){$('voiceTray').hidden=true;return;}
       voiceDraft=new Blob(parts,{type:recorder.mimeType});
+      voiceDraftDuration=(performance.now()-began)/1000;
       voiceUrl=URL.createObjectURL(voiceDraft);
       $('voiceAudio').src=voiceUrl;
       $('voiceReview').hidden=false;
@@ -1013,7 +1140,7 @@ $('chatForm').onsubmit=async event=>{
   const id=typeof crypto.randomUUID==='function'?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-');
   const pending={id,roomId,player:current.player,name:room.players.find(player=>player.id===current.player)?.name,text:message,status:'pending',replyTo};
   outgoingChat.set(id,pending);
-  input.value='';setEmojiPicker(false);updateChat();
+  input.value='';setEmojiPicker(false);updateChat(true);
   try{
     await api('/api/rooms/'+roomId+'/move',{type:'chat',message,clientId:id,replyTo},current.token);
     if(membership===current&&outgoingChat.has(id)){
