@@ -137,14 +137,18 @@ const server=http.createServer(async(req,res)=>{
       room.members.push(member);rooms.set(id,room);roomInvites.set(inviteCode,id);
       return json(res,{token:member.token,player:0,room:view(room)});
     }
-    const match=/^\/api\/rooms\/([a-z0-9-]+)\/(join|events|move|media)$/i.exec(path);
+    const match=/^\/api\/rooms\/([a-z0-9-]+)\/(join|resume|events|move|media)$/i.exec(path);
     if(!match) return fail(res,'مسیر پیدا نشد.',404);
-    const room=rooms.get(match[1])||(match[2]==='join'?rooms.get(roomInvites.get(match[1].toUpperCase())):undefined);
+    const room=rooms.get(match[1])||(['join','resume'].includes(match[2])?rooms.get(roomInvites.get(match[1].toUpperCase())):undefined);
     if(!room) return fail(res,'اتاق دیگر در دسترس نیست.',404);
     const action=match[2];
     if(action==='join'&&req.method==='POST'){
       const name=clean((await body(req)).name,30);
       if(!name) return fail(res,'نامت را وارد کن.');
+      const existingMember=room.members.find(member=>member.name.normalize('NFKC').toLowerCase()===name.normalize('NFKC').toLowerCase());
+      if(existingMember)return fail(res,existingMember.online
+        ?'این بازیکن هنوز آنلاین است. برای جابه‌جایی، لینک شخصی ادامه را باز کن.'
+        :'این بازیکن آفلاین است. برای برگشت روی دستگاه دیگر، لینک شخصی ادامه را باز کن.',409);
       if(room.members.length>=2) return fail(res,'این اتاق دو نفر دارد.',409);
       const member={name,token:token(),cell:-1,last:-1,online:false,connections:0};
       room.members.push(member);room.started=room.touched=Date.now();send(room);
@@ -154,6 +158,7 @@ const server=http.createServer(async(req,res)=>{
     const player=room.members.findIndex(m=>m.token===key), member=room.members[player];
     if(!member) return fail(res,'دسترسی به اتاق تأیید نشد.',403);
     room.touched=Date.now();
+    if(action==='resume'&&req.method==='POST')return json(res,{token:member.token,player,room:view(room)});
     if(action==='events'&&req.method==='GET'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});
       room.listeners.add(res);member.connections++;member.online=true;send(room);

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fa" dir="rtl" data-theme="dark">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111318"><title>نقطه | سودوکو</title><link rel="stylesheet" href="./style.css?v=11"><script type="module" src="./app.js?v=23"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111318"><title>نقطه | سودوکو</title><link rel="stylesheet" href="./style.css?v=12"><script type="module" src="./app.js?v=24"></script></head>
 <body>
 <header class="top"><div class="top-inner">
   <a class="brand" href="./" aria-label="نقطه، صفحه بازی"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>نقطه<span class="brand-sub">سودوکو</span></a>
@@ -29,4 +29,13 @@
 </main>
 <div id="toast" role="status" hidden></div>
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-head"><h2 id="dialogTitle"></h2><button id="close" class="icon" aria-label="بستن" data-icon="close"></button></div><div id="dialogBody"></div></dialog>
+<aside class="chat-notice" id="chatNotice" hidden>
+  <button type="button" class="chat-notice-open" id="chatNoticeOpen" aria-label="رفتن به گفتگو">
+    <span class="chat-notice-icon" data-icon="chat" aria-hidden="true"></span>
+    <span class="chat-notice-copy" aria-live="polite">
+      <bdi id="chatNoticeName"></bdi><span id="chatNoticeText" dir="auto"></span>
+    </span>
+  </button>
+  <button type="button" class="chat-notice-close" id="chatNoticeClose" aria-label="بستن" data-icon="close"></button>
+</aside>
 </body></html>

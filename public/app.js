@@ -4,6 +4,13 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
 const save=(key,value)=>{try{localStorage.setItem('noghteh-'+key,JSON.stringify(value));}catch{}};
 const copy={
+  'این بازیکن هنوز آنلاین است. برای جابه‌جایی، لینک شخصی ادامه را باز کن.':'This player is still online. Open your personal resume link to switch devices.',
+  'این بازیکن آفلاین است. برای برگشت روی دستگاه دیگر، لینک شخصی ادامه را باز کن.':'This player is offline. Open your personal resume link to return on another device.',
+  'ادامه روی دستگاه دیگر':'Continue on another device',
+  'این لینک شخصی است و جای تو را در اتاق باز می‌کند. فقط روی دستگاه خودت بازش کن.':'This is your personal room link. Only open it on a device you control.',
+  'لینک ادامه معتبر نیست یا اتاق دیگر در دسترس نیست.':'The resume link is invalid or the room is unavailable.',
+  'پیام تازه':'New message',
+  'رفتن به گفتگو':'Go to chat',
   'رفتن به پیام اصلی':'Jump to original message',
   'پخش ویس':'Play voice message',
   'مکث ویس':'Pause voice message',
@@ -356,9 +363,11 @@ function enter(id,data,existing=false){
   const feed=new EventSource('/api/rooms/'+id+'/events?key='+encodeURIComponent(data.token));stream=feed;
   feed.onmessage=event=>{
     if(stream!==feed)return;
+    const previous=room.messages??[];
     const wasFinished=room.finished;room=JSON.parse(event.data);connected=true;
     if(currentHint&&currentHint.board!==room.board.values.join('')) clearHint();
     updateChat();render();
+    if(received)notifyChat(previous);
     if(room.last?.at&&room.last.at!==lastRoomMove){
       lastRoomMove=room.last.at;clearTimeout(flashTimer);flashTimer=setTimeout(render,1050);
     }
@@ -378,6 +387,7 @@ function enter(id,data,existing=false){
 function leave(){
   window.removeEventListener('beforeunload',warnBeforeLeavingRoom);
   outgoingChat.clear();
+  dismissChatNotice();
   setChatContext(null);
   closeMessageMenu();
   setAttachMenu(false);
@@ -403,9 +413,18 @@ function roomDialog(id){
     }catch(error){if($('roomError')){$('roomError').textContent=tr(error.message);$('roomError').hidden=false;}}finally{button.disabled=false;}
   };
 }
-function invite(){
-  show('لینک دعوت','<div class="invite-sheet"><p class="sub">هم‌بازی‌ات با این لینک و نام خودش وارد جدول می‌شود.</p><input readonly id="inviteUrl" dir="ltr" aria-label="لینک دعوت"><button id="copy" class="button primary">'+icon('link')+'<span>کپی لینک</span></button></div>','setup-sheet');
-  const input=$('inviteUrl'), button=$('copy'), link=location.href;
+function invite(personal=false){
+  personal=personal===true;
+  show(personal?'ادامه روی دستگاه دیگر':'لینک دعوت','<div class="invite-sheet"><p class="sub">'+(personal?tr('این لینک شخصی است و جای تو را در اتاق باز می‌کند. فقط روی دستگاه خودت بازش کن.'):tr('هم‌بازی‌ات با این لینک و نام خودش وارد جدول می‌شود.'))+'</p><input readonly id="inviteUrl" dir="ltr" aria-label="لینک دعوت"><button id="copy" class="button primary">'+icon('link')+'<span>کپی لینک</span></button></div>','setup-sheet');
+  const input=$('inviteUrl'), button=$('copy'), url=new URL(location.href);
+  if(personal)url.hash='resume='+encodeURIComponent(membership.token);
+  const link=url.href;
+  if(!personal){
+    const transfer=document.createElement('button');
+    transfer.type='button';transfer.className='button secondary';
+    transfer.textContent=tr('ادامه روی دستگاه دیگر');transfer.onclick=()=>invite(true);
+    button.after(transfer);
+  }
   input.value=link;
   input.onclick=()=>input.select();
   button.onclick=async()=>{
@@ -457,6 +476,34 @@ function previewMessage(message){
   if(!message)return tr('پیام در دسترس نیست.');
   return message.media?tr(message.media==='image'?'عکس':'ویس'):message.text;
 }
+let chatNoticeTimer, chatNoticeId;
+function dismissChatNotice(){
+  clearTimeout(chatNoticeTimer);
+  chatNoticeId=null;
+  $('chatNotice').hidden=true;
+}
+function notifyChat(previous){
+  const known=new Set(previous.map(message=>message.id));
+  const next=room.messages.filter(message=>message.player!==membership.player&&!known.has(message.id)).at(-1);
+  if(!next)return;
+  const list=$('messages'), rect=list.getBoundingClientRect();
+  const last=list.lastElementChild?.getBoundingClientRect();
+  if(rect.bottom>0&&rect.top<innerHeight&&last&&last.bottom<=Math.min(rect.bottom,innerHeight)&&last.bottom>Math.max(rect.top,0))return;
+  chatNoticeId=next.id;
+  $('chatNoticeName').textContent=next.name;
+  $('chatNoticeText').textContent=previewMessage(next);
+  $('chatNotice').hidden=false;
+  clearTimeout(chatNoticeTimer);
+  chatNoticeTimer=setTimeout(dismissChatNotice,7500);
+}
+$('chatNoticeOpen').onclick=()=>{
+  const id=chatNoticeId;
+  dismissChatNotice();
+  if(!id||!room)return;
+  $('chat').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  jumpToMessage(id);
+};
+$('chatNoticeClose').onclick=dismissChatNotice;
 function jumpToMessage(id){
   const messages=$('messages');
   const target=[...messages.children].find(line=>line.dataset.id===id);
@@ -1259,7 +1306,12 @@ setInterval(()=>{
 document.addEventListener('visibilitychange',()=>{tick=Date.now();});
 const incomingChallenge=new URL(location.href).searchParams.get('challenge');
 if(incomingChallenge&&!inviteId)openChallenge(incomingChallenge);
-if(inviteId){
+const transferKey=new URLSearchParams(location.hash.slice(1)).get('resume');
+if(inviteId&&transferKey){
+  const cleanUrl=new URL(location.href);cleanUrl.hash='';history.replaceState(null,'',cleanUrl);
+  api('/api/rooms/'+encodeURIComponent(inviteId)+'/resume',{},transferKey)
+    .then(data=>enter(data.room.id,data)).catch(()=>{toast('لینک ادامه معتبر نیست یا اتاق دیگر در دسترس نیست.');roomDialog(inviteId);});
+}else if(inviteId){
   let existing;
   try{existing=JSON.parse(sessionStorage.getItem('room-'+inviteId));}catch{}
   existing??=read('room-'+inviteId,null);
