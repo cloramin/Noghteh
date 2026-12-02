@@ -1,5 +1,4 @@
-import {suppliedEmoji} from './public/assets/emoji/emoji-art.js';
-import {emojiGroups} from './public/assets/emoji/emoji-data.js';
+import {chatEmoji} from './public/assets/emoji/chat-emoji.js';
 import http from 'node:http';
 import {randomInt,randomUUID} from 'node:crypto';
 import {appendFileSync,readFileSync} from 'node:fs';
@@ -8,7 +7,7 @@ import {levels,puzzle,newBoard,change,completed,hint,solve,decodeKillerChallenge
 
 const rooms=new Map(), scores=[];
 const attachments=new Map();
-const validReactions=new Set(Object.values(emojiGroups).flatMap(group=>group.map(([emoji])=>emoji)));
+const validReactions=new Set(chatEmoji.map(([emoji])=>emoji));
 let attachmentBytes=0;
 const mediaLimit=5*1024*1024;
 const mediaTypes=new Set(['image/jpeg','image/png','image/webp','image/gif','audio/webm','audio/ogg','audio/mp4']);
@@ -33,9 +32,8 @@ try{
 }catch(error){
   if(error.code!=='ENOENT') throw error;
 }
-const files={'/':'index.html','/app.js':'app.js','/assets/emoji/emoji-data.js':'assets/emoji/emoji-data.js','/assets/emoji/emoji-art.js':'assets/emoji/emoji-art.js','/engine.js':'engine.js','/style.css':'style.css','/font-500.woff2':'font-500.woff2','/font-700.woff2':'font-700.woff2','/font-900.woff2':'font-900.woff2'};
-for(const name of ['heart','like','laugh','cry','clap','think','plead','pray','cool','steam','swear','nerd','monocle','fist','wave','dislike','handshake','tears','smiletear'])files['/assets/emoji/emoji-'+name+'.png']='assets/emoji/emoji-'+name+'.png';
-for(const name of Object.values(suppliedEmoji))files['/assets/emoji/'+name]='assets/emoji/'+name;
+const files={'/':'index.html','/app.js':'app.js','/assets/emoji/chat-emoji.js':'assets/emoji/chat-emoji.js','/engine.js':'engine.js','/style.css':'style.css','/font-500.woff2':'font-500.woff2','/font-700.woff2':'font-700.woff2','/font-900.woff2':'font-900.woff2'};
+for(const [,name] of chatEmoji)files['/assets/emoji/'+name]='assets/emoji/'+name;
 const types={png:'image/png',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',woff2:'font/woff2'};
 const json=(res,value,status=200)=>res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(value));
 async function body(req){

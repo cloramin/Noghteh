@@ -1,4 +1,4 @@
-import {suppliedEmoji} from './assets/emoji/emoji-art.js';
+import {chatEmoji} from './assets/emoji/chat-emoji.js';
 import {levels,puzzle,newBoard,change,completed,hint,solve,peers,killerLevels,dailyPuzzle,encodeKillerChallenge,decodeKillerChallenge} from './engine.js?v=4';
 const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('noghteh-'+key))??fallback;}catch{return fallback;}};
@@ -422,13 +422,17 @@ async function invite(renew=true){
 const outgoingChat=new Map();
 let chatSignature;
 let chatContext=null;
-const chatReactions=['❤️','👍🏻','🤣','😭','👏🏻','🤔'];
-const glossyEmoji={'❤️':'heart','👍🏻':'like','🤣':'laugh','😭':'cry','👏🏻':'clap','🤔':'think','🥺':'plead','🙏🏻':'pray','😎':'cool','😤':'steam','🤬':'swear','🤓':'nerd','🧐':'monocle','👊🏻':'fist','👋🏻':'wave','👎🏻':'dislike','🤝':'handshake','🥹':'tears','🥲':'smiletear'};
-function putEmoji(node,emoji){
-  const asset=suppliedEmoji[emoji]??(glossyEmoji[emoji]?'emoji-'+glossyEmoji[emoji]+'.png':null);
+const chatReactions=['👍🏻','🤣','😂','😍','😭','👏🏻'];
+const chatEmojiImages=new Map(chatEmoji.map(([emoji,path])=>[emoji.replaceAll('\uFE0F',''),path]));
+function emojiArt(emoji){
+  return chatEmojiImages.get(emoji.replaceAll('\uFE0F',''));
+}
+function putEmoji(node,emoji,lazy=false){
+  const asset=emojiArt(emoji);
   if(!asset){node.textContent=emoji;return;}
   const img=document.createElement('img');
   img.className='glossy-emoji';img.alt=emoji;img.draggable=false;
+  if(lazy)img.loading='lazy';
   img.onerror=()=>img.replaceWith(document.createTextNode(emoji));
   img.src='./assets/emoji/'+asset;
   node.append(img);
@@ -438,7 +442,7 @@ function renderMessageText(node,text){
   if(!emojiSegmenter){node.textContent=text;return;}
   let plain='';
   for(const {segment} of emojiSegmenter.segment(text)){
-    if(suppliedEmoji[segment]||glossyEmoji[segment]){
+    if(emojiArt(segment)){
       if(plain){node.append(plain);plain='';}
       putEmoji(node,segment);
     }else plain+=segment;
@@ -585,9 +589,11 @@ function messageActions(entry,mine,line){
     if(start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)cancelPress();
   };
   line.onpointerup=line.onpointercancel=line.onpointerleave=cancelPress;
-  line.ondblclick=event=>{if(!interactive(event.target))reactTo(entry,entry.media==='image'?'❤️':'👍🏻');};
+  line.ondblclick=event=>{if(!interactive(event.target))reactTo(entry,'👍🏻');};
   const counts=new Map();
-  for(const emoji of Object.values(entry.reactions??{}))counts.set(emoji,(counts.get(emoji)??0)+1);
+  for(const emoji of Object.values(entry.reactions??{})){
+    if(emojiArt(emoji))counts.set(emoji,(counts.get(emoji)??0)+1);
+  }
   if(counts.size){
     const reactions=document.createElement('div');reactions.className='message-reactions';
     for(const [emoji,count] of counts){
@@ -1041,15 +1047,6 @@ function setEmojiPicker(open){
   $('emojiPicker').hidden=!open;
   $('emojiToggle').setAttribute('aria-expanded',String(open));
 }
-const favoriteEmoji=['😭','🤣','🙏🏻','❤️','😤','🥺','🤬','🤓','🧐','🤔','👊🏻','👋🏻','👍🏻','👎🏻','👏🏻','🤝','😎','🥹','🥲'];
-const emojiGroupNames={
-  'Smileys & Emotion':'صورتک‌ها','People & Body':'آدم‌ها و دست‌ها',
-  'Animals & Nature':'حیوانات و طبیعت','Food & Drink':'غذا و نوشیدنی',
-  'Travel & Places':'سفر و مکان‌ها','Activities':'فعالیت‌ها',
-  'Objects':'اشیا','Symbols':'نمادها','Flags':'پرچم‌ها'
-};
-const emojiGroupIcons=['☺','✋','🌿','🍎','✈','⚽','💡','#','⚑'];
-let allEmoji;
 function fitEmojiPanel(panel,anchor){
   if(panel.hidden)return;
   const box=anchor.getBoundingClientRect();
@@ -1058,49 +1055,41 @@ function fitEmojiPanel(panel,anchor){
   panel.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
   panel.style.top=Math.max(8,Math.min(above>=8?above:below,innerHeight-height-8))+'px';
 }
-async function fillEmojiPicker(panel,choose){
+function fillEmojiPicker(panel,choose){
   const grid=document.createElement('div'), filters=document.createElement('div');
-  const tabs=document.createElement('div'), search=document.createElement('input');
-  search.type='search';search.placeholder=prefs.lang==='en'?'Search':'جست‌وجو';
-  search.setAttribute('aria-label',tr('جست‌وجوی ایموجی'));
-  grid.className='emoji-grid';filters.className='emoji-filters';tabs.className='emoji-categories';
-  filters.append(search);
-  panel.classList.add('full-emoji-panel');panel.replaceChildren(filters,tabs,grid);
-  const favorite=favoriteEmoji.map(emoji=>[emoji,emoji]);
-  const pack=Object.keys(suppliedEmoji).map(emoji=>[emoji,emoji]);
-  let groups={}, category='';
+  const search=document.createElement('input');
+  search.type='search';search.placeholder=prefs.lang==='en'?'Search emoji':'جست‌وجوی ایموجی';
+  search.setAttribute('aria-label',tr('جست‌وجوی ایموجی'));search.autocomplete='off';
+  grid.className='emoji-grid';filters.className='emoji-filters';filters.append(search);
+  panel.classList.add('full-emoji-panel');panel.replaceChildren(filters,grid);
+  const normalize=value=>value.toLowerCase().replace(/[-_‌]/g,' ').replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
+  const aliases={
+    '🤦🏻‍♂️':'facepalm face palm palm forehead hand on head دست روی صورت دست به پیشانی',
+    '🤦🏻‍♀️':'facepalm face palm palm forehead hand on head دست روی صورت دست به پیشانی',
+    '😭':'cry sad گریه اشک','🤣':'lol laugh خنده','👍🏻':'like thumbs up لایک'
+  };
   function renderEmoji(){
-    const term=search.value.trim().toLowerCase();
-    const entries=term?Object.values(groups).flat().filter(([emoji,name])=>emoji.includes(term)||name.toLowerCase().includes(term)):(category==='art'?pack:groups[category]??favorite);
-    grid.replaceChildren(...entries.map(([emoji,name])=>{
+    const query=normalize(search.value);
+    const matches=query?chatEmoji.filter(([emoji,,name])=>{
+      const searchable=normalize(name+' '+(aliases[emoji]??''));
+      return emoji.includes(query)||query.split(/\s+/).every(word=>searchable.includes(word));
+    }):chatEmoji;
+    const fragment=document.createDocumentFragment();
+    for(const [emoji,,name] of matches){
       const button=document.createElement('button');
-      button.type='button';putEmoji(button,emoji);button.title=name;
+      button.type='button';button.title=name;button.setAttribute('aria-label',name);
+      putEmoji(button,emoji);
       button.onclick=()=>choose(emoji);
-      return button;
-    }));
-    grid.scrollTop=0;
+      fragment.append(button);
+    }
+    if(!matches.length){
+      const empty=document.createElement('p');empty.className='emoji-empty';
+      empty.textContent=prefs.lang==='en'?'No emoji found':'ایموجی پیدا نشد';
+      fragment.append(empty);
+    }
+    grid.replaceChildren(fragment);grid.scrollTop=0;
   }
-  function tab(key,symbol,label){
-    const button=document.createElement('button');
-    button.type='button';button.textContent=symbol;
-    button.title=label;button.setAttribute('aria-label',label);
-    button.setAttribute('aria-pressed',String(key===category));
-    button.onclick=()=>{
-      category=key;search.value='';
-      for(const item of tabs.children)item.setAttribute('aria-pressed',String(item===button));
-      renderEmoji();
-    };
-    tabs.append(button);
-  }
-  tab('','★',tr('پرکاربرد'));
-  tab('art','◉',prefs.lang==='en'?'Emoji pack':'بستهٔ ایموجی');
   search.oninput=renderEmoji;renderEmoji();
-  try{
-    allEmoji??=import('./assets/emoji/emoji-data.js').catch(error=>{allEmoji=null;throw error;});
-    groups=(await allEmoji).emojiGroups;
-    Object.keys(groups).forEach((key,i)=>tab(key,emojiGroupIcons[i]??'·',prefs.lang==='en'?key:emojiGroupNames[key]??key));
-    renderEmoji();
-  }catch{toast('فهرست ایموجی بارگیری نشد.');}
 }
 function insertChatEmoji(emoji){
   const input=$('chatInput');
@@ -1115,9 +1104,8 @@ $('emojiToggle').onclick=()=>{
   setEmojiPicker(open);
   if(open){
     const panel=$('emojiPicker');
-    const ready=fillEmojiPicker(panel,insertChatEmoji);
+    fillEmojiPicker(panel,insertChatEmoji);
     fitEmojiPanel(panel,$('emojiToggle'));
-    ready.then(()=>fitEmojiPanel(panel,$('emojiToggle')));
   }
 };
 document.addEventListener('click',event=>{if(!event.target.closest('.emoji-wrap'))setEmojiPicker(false);});
