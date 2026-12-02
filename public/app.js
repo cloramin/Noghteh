@@ -19,6 +19,9 @@ const copy={
 
   'اطلاعات و گزینه‌های پیام':'Message details and actions','پاسخ':'Reply','ویرایش':'Edit','ویرایش شد':'Edited','پیام در دسترس نیست.':'Message unavailable.','تنها فرستنده می‌تواند پیام را ویرایش کند.':'Only the sender can edit this message.','متن پیام را وارد کن.':'Enter a message.','واکنش نامعتبر است.':'Invalid reaction.','واکنش':'React','ویس':'Voice message',
 
+  'ارسال فایل طول کشید. دوباره امتحان کن.':'The upload timed out. Try again.',
+  'ارتباط با سرور هنگام ارسال فایل قطع شد. دوباره امتحان کن.':'The connection dropped during upload. Try again.',
+  'برای ارسال فایل صبر کن تا اتصال اتاق برقرار شود.':'Wait for the room to reconnect before sending.',
   'پیوست':'Attachment','عکس':'Photo','ضبط ویس':'Record voice','توقف و ارسال':'Stop and send','در حال ضبط ویس…':'Recording voice…','در حال ارسال فایل…':'Sending attachment…','حداکثر حجم فایل ۵ مگابایت است.':'Attachments must be 5 MB or less.','فرمت فایل پشتیبانی نمی‌شود.':'Unsupported attachment type.','فایل خالی است.':'The file is empty.','برای ضبط ویس دسترسی میکروفون و HTTPS لازم است.':'Recording needs microphone access and HTTPS.','ضبط ویس انجام نشد.':'Could not record voice.',
 
   'ایموجی':'Emoji','ارسال نشد':'Not sent','در حال ارسال':'Sending',
@@ -338,9 +341,13 @@ function warnBeforeLeavingRoom(event){
 function enter(id,data,existing=false){
   window.addEventListener('beforeunload',warnBeforeLeavingRoom);
   room=data.room||solo;
-  membership={token:data.token,player:data.player};
-  try{sessionStorage.setItem('room-'+id,JSON.stringify(membership));}catch{}
-  const url=new URL(location.href);url.searchParams.set('room',id);history.replaceState(null,'',url);
+  const inviteCode=data.room?.inviteCode||data.inviteCode||id;
+  membership={token:data.token,player:data.player,roomId:id,inviteCode};
+  try{
+    sessionStorage.setItem('room-'+id,JSON.stringify(membership));
+    sessionStorage.setItem('room-'+inviteCode,JSON.stringify(membership));
+  }catch{}
+  const url=new URL(location.href);url.searchParams.set('room',inviteCode);history.replaceState(null,'',url);
   clearHint();notes=false;selected=room.givens.indexOf(0);lastRoomMove=0;
   stream?.close();
   let received=false;
@@ -989,10 +996,12 @@ function mediaStatus(message=''){
 async function measureVoice(file){
   const Context=window.AudioContext||window.webkitAudioContext;
   if(!Context)return null;
-  let decoder;
+  let decoder,timer;
   try{
     decoder=new Context();
-    const buffer=await decoder.decodeAudioData(await file.arrayBuffer());
+    const decode=file.arrayBuffer().then(buffer=>decoder.decodeAudioData(buffer));
+    const buffer=await Promise.race([decode,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1200);})]);
+    if(!buffer)return null;
     const samples=buffer.getChannelData(0);
     const peaks=Array.from({length:voiceBarCount},(_,index)=>{
       const start=Math.floor(samples.length*index/voiceBarCount);
@@ -1004,10 +1013,11 @@ async function measureVoice(file){
     const maximum=Math.max(.001,...peaks);
     return {duration:buffer.duration,waveform:peaks.map(peak=>Math.round(Math.sqrt(peak/maximum)*35).toString(36)).join('')};
   }catch{return null;}
-  finally{decoder?.close().catch(()=>{});}
+  finally{clearTimeout(timer);decoder?.close().catch(()=>{});}
 }
 async function sendAttachment(file,voiceDuration=0){
-  if(!connected||!room||!file.size)return false;
+  if(!connected||!room){toast('برای ارسال فایل صبر کن تا اتصال اتاق برقرار شود.');return false;}
+  if(!file.size){toast('فایل خالی است.');return false;}
   if(file.size>5*1024*1024){toast('حداکثر حجم فایل ۵ مگابایت است.');return false;}
   const current=membership, id=room.id;
   mediaStatus('در حال ارسال فایل…');
@@ -1015,22 +1025,30 @@ async function sendAttachment(file,voiceDuration=0){
     const reply=chatContext?.mode==='reply'?chatContext.id:null;
     const params=new URLSearchParams();
     if(reply)params.set('replyTo',reply);
-    if(file.type.startsWith('audio/')){
+    const type=file.type.split(';')[0];
+    if(type.startsWith('audio/')){
       const measured=await measureVoice(file);
       if(membership!==current)return false;
       const duration=measured?.duration||voiceDuration;
       if(duration>0)params.set('duration',duration.toFixed(2));
       if(measured)params.set('waveform',measured.waveform);
     }
-    const res=await fetch('/api/rooms/'+id+'/media?'+params,{method:'POST',headers:{Authorization:current.token,'Content-Type':file.type},body:file});
+    const signal=AbortSignal.timeout(20000);
+    const res=await fetch('/api/rooms/'+id+'/media?'+params,{method:'POST',headers:{Authorization:current.token,'Content-Type':type},body:file,signal});
     if(!res.ok){
-      const reply=await res.json();
-      throw Error(reply.error);
+      const result=await res.json().catch(()=>null);
+      throw Error(result?.error||(prefs.lang==='en'?'Upload failed':'ارسال فایل ناموفق بود')+' (HTTP '+res.status+')');
     }
     if(membership===current&&reply&&chatContext?.id===reply)setChatContext(null);
     return true;
-  }catch(error){if(membership===current)toast(error.message);return false;}
-  finally{if(membership===current)mediaStatus();}
+  }catch(error){
+    if(membership===current){
+      const message=error.name==='TimeoutError'?'ارسال فایل طول کشید. دوباره امتحان کن.':
+        error instanceof TypeError?'ارتباط با سرور هنگام ارسال فایل قطع شد. دوباره امتحان کن.':error.message;
+      toast(message);
+    }
+    return false;
+  }finally{if(membership===current)mediaStatus();}
 }
 $('attachToggle').onclick=()=>{
   setEmojiPicker(false);
@@ -1247,5 +1265,5 @@ if(incomingChallenge&&!inviteId)openChallenge(incomingChallenge);
 if(inviteId){
   let existing;
   try{existing=JSON.parse(sessionStorage.getItem('room-'+inviteId));}catch{}
-  if(existing) enter(inviteId,existing,true);else roomDialog(inviteId);
+  if(existing) enter(existing.roomId||inviteId,existing,true);else roomDialog(inviteId);
 }

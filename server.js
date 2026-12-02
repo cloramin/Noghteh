@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {levels,puzzle,newBoard,change,completed,hint,solve,decodeKillerChallenge} from './public/engine.js';
 
-const rooms=new Map(), scores=[];
+const rooms=new Map(), roomInvites=new Map(), scores=[];
 const attachments=new Map();
 const validReactions=new Set(chatEmoji.map(([emoji])=>emoji));
 let attachmentBytes=0;
@@ -130,14 +130,16 @@ const server=http.createServer(async(req,res)=>{
       if(!name) return fail(res,'نامت را وارد کن.');
       if(rooms.size>=200) return fail(res,'ظرفیت سرور پر است.',503);
       const {givens,solution}=puzzle(level), id=token();
-      const room={id,givens,solution,level,board:newBoard(givens),members:[],listeners:new Set(),history:[],messages:[],started:0,finished:0,touched:Date.now(),hints:0,resets:0,last:null,inviteExpires:Date.now()+5*60*1000};
+      let inviteCode;
+      do{inviteCode=Array.from({length:7},()=>challengeAlphabet[randomInt(challengeAlphabet.length)]).join('');}while(roomInvites.has(inviteCode));
+      const room={id,inviteCode,givens,solution,level,board:newBoard(givens),members:[],listeners:new Set(),history:[],messages:[],started:0,finished:0,touched:Date.now(),hints:0,resets:0,last:null,inviteExpires:Date.now()+5*60*1000};
       const member={name,token:token(),cell:-1,last:-1,online:false,connections:0};
-      room.members.push(member);rooms.set(id,room);
+      room.members.push(member);rooms.set(id,room);roomInvites.set(inviteCode,id);
       return json(res,{token:member.token,player:0,room:view(room)});
     }
-    const match=/^\/api\/rooms\/([a-f0-9-]+)\/(join|events|move|media|invite)$/.exec(path);
+    const match=/^\/api\/rooms\/([a-z0-9-]+)\/(join|events|move|media|invite)$/i.exec(path);
     if(!match) return fail(res,'مسیر پیدا نشد.',404);
-    const room=rooms.get(match[1]);
+    const room=rooms.get(match[1])||(match[2]==='join'?rooms.get(roomInvites.get(match[1].toUpperCase())):undefined);
     if(!room) return fail(res,'اتاق دیگر در دسترس نیست.',404);
     const action=match[2];
     if(action==='join'&&req.method==='POST'){
@@ -240,6 +242,7 @@ const server=http.createServer(async(req,res)=>{
 setInterval(()=>{
   for(const [id,room] of rooms) if(!room.listeners.size&&Date.now()-room.touched>7200000){
     for(const entry of room.messages)removeAttachment(entry.id);
+    roomInvites.delete(room.inviteCode);
     rooms.delete(id);
   }
 },60000).unref();
